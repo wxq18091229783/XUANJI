@@ -81,7 +81,7 @@ const WindowsAppTitleBar: React.FC<WindowsAppTitleBarProps> = ({
             src="logo.png"
             alt=""
             draggable={false}
-            className="h-4 w-4 max-w-none shrink-0"
+            className="h-5 w-5 max-w-none shrink-0"
           />
           <span className={`${isSidebarCollapsed ? 'hidden' : 'min-w-0 truncate'} text-sm font-medium text-foreground`}>
             {i18nService.t('appName')}

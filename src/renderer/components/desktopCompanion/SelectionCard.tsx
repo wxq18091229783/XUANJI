@@ -47,7 +47,7 @@ export function SelectionCardHeader({ icon: Icon, title, pinned, onPin, onClose,
       <Bars2Icon className="sel-head-grip" aria-hidden="true" />
       {Icon ? <Icon className="sel-head-icon" aria-hidden="true" /> : (
         <span className="sel-head-brand" role="img" aria-label={t('desktopCompanionSkinLobster')}>
-          <LobsterMark size={20} />
+          <LobsterMark size={24} />
         </span>
       )}
       <span className="sel-head-title">{title}</span>

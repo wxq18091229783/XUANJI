@@ -20,7 +20,7 @@ const HomeSkinEmblem: React.FC<HomeSkinEmblemProps> = ({ className, onlyWhenCust
   }
   const imageClassName = [
     className,
-    shouldUseSkinAsset ? 'rounded-xl object-cover' : undefined,
+    shouldUseSkinAsset ? 'rounded-xl object-cover' : 'scale-[1.18]',
   ].filter(Boolean).join(' ');
 
   return (

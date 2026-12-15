@@ -1,5 +1,5 @@
 import { ArrowRightIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, MagnifyingGlassIcon, XMarkIcon } from '@heroicons/react/24/outline';
-import { AgentSource } from '@shared/agent/constants';
+import { AgentSource, ExpertCategoryId } from '@shared/agent/constants';
 import { type ExpertCatalog, hasExpertUpdate, type PresetAgent } from '@shared/agent/presets';
 import { UsageEntry, usageFailureCode, UsageOutcome, UsageStage } from '@shared/analytics/usage';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -23,7 +23,7 @@ import ImageExampleGallery from '../imageCreation/ImageExampleGallery';
 import { useImageCreationCatalog } from '../imageCreation/useImageCreationCatalog';
 import { useScrollAffordance } from '../imageCreation/useScrollAffordance';
 import { MAC_TRAFFIC_LIGHT_INSET_CLASS } from '../window/windowZoom';
-import { expertText, filterExperts, LEARNING_CATEGORY_ID, selectPlazaCatalog } from './catalog';
+import { expertText, filterExperts } from './catalog';
 import ExpertFeaturedScenarios from './ExpertFeaturedScenarios';
 import ExpertUpdateAction from './ExpertUpdateAction';
 import { useExpertImpressions } from './useExpertImpressions';
@@ -81,7 +81,7 @@ const ExpertPlazaView: React.FC<ExpertPlazaViewProps> = ({ onSummon, initialRequ
   const t = (key: string) => i18nService.t(key);
   const language = i18nService.getLanguage();
   const categoryName = (id: string) => {
-    if (id === LEARNING_CATEGORY_ID) return t('expertCategoryLearning');
+    if (id === ExpertCategoryId.Learning) return t('expertCategoryLearning');
     const definition = catalog?.categories.find(category => category.id === id);
     return definition ? expertText(definition.label, language) : '';
   };
@@ -96,7 +96,7 @@ const ExpertPlazaView: React.FC<ExpertPlazaViewProps> = ({ onSummon, initialRequ
     setLoadFailed(false);
     const startedAt = Date.now();
     try {
-      const result = selectPlazaCatalog(await agentService.loadExpertCatalog());
+      const result = await agentService.loadExpertCatalog();
       if (!isLatestAsyncRequest(loadRequestIdRef, requestId)) return;
       await agentService.loadAgents();
       if (!isLatestAsyncRequest(loadRequestIdRef, requestId)) return;

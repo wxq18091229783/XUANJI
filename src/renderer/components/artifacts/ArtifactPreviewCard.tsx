@@ -272,7 +272,7 @@ export const ArtifactOpenDropdown: React.FC<ArtifactOpenDropdownProps> = ({
           onClick={handleBrowserOpen}
           className={menuItemClassName}
         >
-          <img src="logo.png" alt="" className={menuIconClassName} draggable={false} />
+          <img src="logo.png" alt="" className="h-[22px] w-[22px] -mx-0.5 shrink-0" draggable={false} />
           <span className="truncate">{browserOpenAction.label}</span>
         </button>
       )}

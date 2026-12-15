@@ -1187,7 +1187,7 @@ const composeExportCanvas = async (
   const headerHeight = 80;       // header area inside card
   const footerHeight = 80;       // footer area inside card
   const dividerThick = 1;
-  const logoCssSize = 34;
+  const logoCssSize = 40;
 
   // ── Colors ──
   const outerBg = isDark ? '#111111' : '#f0f0f0';

@@ -6,7 +6,9 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { isRemoteExpertImageKey } from '../../shared/agent/avatar';
+import { ExpertCategoryId } from '../../shared/agent/constants';
 import { createExpertCatalogFixture } from '../../shared/agent/expertCatalogFixture';
+import bundledExperts from './bundledExperts.json';
 import { ExpertStore } from './expertStore';
 
 const TEST_ENDPOINT = 'https://api-overmind.youdao.com/openapi/get/luna/hardware/lobsterai/test/expert-store';
@@ -27,16 +29,42 @@ afterEach(async () => {
 
 function remote(version = 'fixture.1', icons?: string[]) {
   const catalog = { ...createExpertCatalogFixture(), version };
+  [ExpertCategoryId.Research, ExpertCategoryId.Engineering].forEach((id, index) => {
+    catalog.categories[index].id = id;
+    catalog.experts[index].category = id;
+  });
+  catalog.categories.reverse();
   if (icons) {
     const template = catalog.experts[0];
     catalog.experts = icons.map((icon, i) => ({ ...template, id: i ? `fixture-${i}` : template.id, icon }));
   }
-  const content = JSON.stringify(catalog);
+  // The signed source includes an excluded expert, even when read from disk.
+  const excluded = { ...catalog.experts[0], id: 'fixture-legal', category: 'legal', icon: AVATAR_URL.replace('.webp', '-legal.webp') };
+  const content = JSON.stringify({
+    ...catalog,
+    categories: [...catalog.categories, { id: excluded.category, label: { zh: 'Legal', en: 'Legal' } }],
+    experts: [...catalog.experts, excluded],
+    scenarios: catalog.scenarios.map(item => ({ ...item, expertIds: [...item.expertIds, excluded.id] })),
+  });
   const manifest = { schemaVersion: 1, version, catalogUrl: CATALOG_URL, sha256: createHash('sha256').update(content).digest('hex') };
   return { catalog, content, manifest, response: JSON.stringify({ data: { value: manifest } }) };
 }
 
 describe('expert store delivery and cache', () => {
+  test('serves the built-in plaza on first launch without waiting for the network', async () => {
+    const fetchText = vi.fn(async () => { throw new Error('offline'); });
+    const store = new ExpertStore({
+      getEndpoint: () => PROD_ENDPOINT, cacheDirectory: directory, fetchText, bundledCatalog: bundledExperts,
+    });
+    const initial = await store.getCatalog();
+    expect(fetchText).not.toHaveBeenCalled();
+    expect(initial.experts).toHaveLength(30);
+    expect(initial.categories).toHaveLength(6);
+    await vi.waitFor(() => expect(fetchText).toHaveBeenCalledOnce());
+    expect(await store.getCatalog()).toEqual(initial);
+    expect(await readdir(directory)).toEqual([]);
+  });
+
   test('indexes exact static CDN URLs, shares plaza loads and notifies only on effective changes', async () => {
     const samePathDifferentSpelling = AVATAR_URL.replace('/5b', '/%35b');
     const unsafe = [

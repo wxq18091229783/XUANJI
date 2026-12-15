@@ -1,4 +1,3 @@
-import { ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC } from '../../../shared/featureFlags';
 export const SettingsTabId = {
   General: 'general',
   Appearance: 'appearance',
@@ -28,7 +27,6 @@ export const SETTINGS_TAB_ORDER: readonly SettingsTab[] = [
   SettingsTabId.DesktopCompanion,
   SettingsTabId.Model,
   SettingsTabId.Im,
-  ...(ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC ? [SettingsTabId.RemoteDevices] : []),
   SettingsTabId.BrowserWebAccess,
   SettingsTabId.CoworkMemory,
   SettingsTabId.Email,
@@ -36,20 +34,20 @@ export const SETTINGS_TAB_ORDER: readonly SettingsTab[] = [
   SettingsTabId.Experimental,
   SettingsTabId.Shortcuts,
   SettingsTabId.DataPrivacy,
-  SettingsTabId.Help,
   SettingsTabId.About,
 ];
 
-// Only legacy OpenClaw-only tabs are retired. Keep `'email'` active because it
-// configures the bundled `imap-smtp-email` skill (`EmailSkillConfig`), separate
+// Email remains active for the bundled `imap-smtp-email` skill (`EmailSkillConfig`), separate
 // from the retired IM Email bot channel (`im_config.email`).
 export const RETIRED_SETTINGS_TABS: ReadonlySet<SettingsTab> = new Set<SettingsTab>([
+  SettingsTabId.Help,
+  SettingsTabId.RemoteDevices,
   SettingsTabId.CoworkAgentEngine,
   SettingsTabId.CoworkDreaming,
 ]);
 
 export const normalizeSettingsTab = (tab?: SettingsTab): SettingsTab => (
-  !tab || RETIRED_SETTINGS_TABS.has(tab) || (!ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC && tab === SettingsTabId.RemoteDevices) ? SettingsTabId.General : tab
+  !tab || RETIRED_SETTINGS_TABS.has(tab) ? SettingsTabId.General : tab
 );
 
 export const filterVisibleSettingsTabs = <T extends { key: SettingsTab }>(

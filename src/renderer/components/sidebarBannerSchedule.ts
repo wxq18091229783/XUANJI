@@ -1,5 +1,5 @@
 import { isClientVersionAtLeast } from '../../shared/clientVersion';
-import { isDisabledRemoteLink } from '../services/appDeepLink';
+import { isDisabledSettingsLink } from '../services/appDeepLink';
 import { localStore } from '../services/store';
 import {
   type ClientBanner,
@@ -152,7 +152,7 @@ export const getActiveCachedBanners = (
     const offlineAt = parseUtcDateTime(banner.offlineAt);
     const started = !Number.isFinite(onlineAt) || onlineAt <= serverNow;
     const notEnded = !Number.isFinite(offlineAt) || serverNow < offlineAt;
-    return started && notEnded && !isDisabledRemoteLink(banner.linkUrl);
+    return started && notEnded && !isDisabledSettingsLink(banner.linkUrl);
   });
 };
 

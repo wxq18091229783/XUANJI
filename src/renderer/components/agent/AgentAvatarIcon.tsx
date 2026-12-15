@@ -122,6 +122,15 @@ interface AgentAvatarIconProps {
   expertFallback?: boolean;
 }
 
+const bundledImages = import.meta.glob<string>('../../assets/bundled-experts/*.webp', {
+  eager: true, import: 'default',
+});
+
+function resolveAvatarSource(url: string): string {
+  const file = /^https:\/\/ydhardwarecommon\.nosdn\.127\.net\/([a-f0-9]{32}\.webp)$/.exec(url)?.[1];
+  return file ? bundledImages[`../../assets/bundled-experts/${file}`] ?? url : url;
+}
+
 const AgentAvatarIcon: React.FC<AgentAvatarIconProps> = ({
   value,
   className = 'h-10 w-10',
@@ -133,20 +142,22 @@ const AgentAvatarIcon: React.FC<AgentAvatarIconProps> = ({
   const imageUrl = parseAgentAvatarImageUrl(value);
   const avatar = parseAgentAvatarIcon(value) ?? DefaultAgentAvatar;
   const iconUrl = getAgentAvatarSvgUrl(avatar.svg);
+  const maskImage = `url("${iconUrl.replace(/"/g, '%22')}")`;
   const maskStyle: React.CSSProperties = {
-    WebkitMaskImage: `url("${iconUrl}")`,
+    transform: iconUrl === xuanjiIconUrl ? 'scale(1.18)' : undefined,
+    WebkitMaskImage: maskImage,
     WebkitMaskPosition: 'center',
     WebkitMaskRepeat: 'no-repeat',
     WebkitMaskSize: 'contain',
     backgroundColor: 'currentColor',
-    maskImage: `url("${iconUrl}")`,
+    maskImage,
     maskPosition: 'center',
     maskRepeat: 'no-repeat',
     maskSize: 'contain',
   };
 
   if (imageUrl && failedImage !== imageUrl) {
-    return <img src={imageUrl} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
+    return <img src={resolveAvatarSource(imageUrl)} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
       onError={() => setFailedImage(imageUrl)} className={`inline-block shrink-0 rounded-full object-cover ${className}`} />;
   }
 

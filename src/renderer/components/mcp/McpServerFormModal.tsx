@@ -19,7 +19,7 @@ import {
   getRegistryInstallDefaults,
   isRemoteRegistryEntry,
 } from '../../services/mcpMarketplaceInstall';
-import { pickMcpConnectorText } from '../../services/mcpRegistryPresentation';
+import { getEditableEndpointField, pickMcpConnectorText } from '../../services/mcpRegistryPresentation';
 import {
   buildMcpToolFilterFromText,
   compactMcpToolFilter,
@@ -602,15 +602,17 @@ const McpServerFormModal: React.FC<McpServerFormModalProps> = ({
     const docLabel = schema ? pickMcpConnectorText(language, schema.docLabel, schema.docLabel_en) : '';
     return (
       <>
-        <div className="space-y-1.5">
-          <label className={labelClass}>{i18nService.t('mcpUrl')}</label>
-          <input
-            type="text"
-            value={entry.connector?.url ?? ''}
-            readOnly
-            className={readOnlyInputClass + ' font-mono text-xs'}
-          />
-        </div>
+        {!getEditableEndpointField(entry) && (
+          <div className="space-y-1.5">
+            <label className={labelClass}>{i18nService.t('mcpUrl')}</label>
+            <input
+              type="text"
+              value={entry.connector?.url ?? ''}
+              readOnly
+              className={readOnlyInputClass + ' font-mono text-xs'}
+            />
+          </div>
+        )}
         {isRegistryOAuth && (
           <div className="space-y-1.5">
             <label className={labelClass}>{i18nService.t('mcpAuthMode')}</label>

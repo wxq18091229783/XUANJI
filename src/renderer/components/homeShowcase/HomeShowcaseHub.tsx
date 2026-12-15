@@ -4,7 +4,6 @@ import {
   ChevronUpIcon,
   EllipsisHorizontalIcon,
   GlobeAltIcon,
-  MagnifyingGlassCircleIcon,
   PhotoIcon,
   XMarkIcon,
 } from '@heroicons/react/24/outline';
@@ -67,12 +66,6 @@ const PRIMARY_CARDS: Record<HomeShowcasePrimaryEntryId, PrimaryCardMeta> = {
     titleKey: 'homeCategoryDataAnalysis',
     icon: ChartBarIcon,
     iconAccent: 'text-emerald-600 dark:text-emerald-400',
-  },
-  [HomeShowcaseCategoryId.DeepResearch]: {
-    id: HomeShowcaseCategoryId.DeepResearch,
-    titleKey: 'homeCategoryDeepResearch',
-    icon: MagnifyingGlassCircleIcon,
-    iconAccent: 'text-indigo-500 dark:text-indigo-400',
   },
   [HomeShowcaseCategoryId.Website]: {
     id: HomeShowcaseCategoryId.Website,
@@ -139,7 +132,6 @@ const HomeShowcaseHub: React.FC<HomeShowcaseHubProps> = ({
   const { catalog: remotePptCatalog } = usePptCatalog();
   const owner = useSelector((state: RootState) => `${state.auth.ownerAccountKey}:${state.auth.accountGeneration}`);
 
-  const [activeFilter, setActiveFilter] = useState<string>('all');
   const [exploreTab, setExploreTab] = useState<HomeShowcaseExploreTabId>(HOME_SHOWCASE_EXPLORE_RECOMMENDED_ID);
   const [browseAllOpen, setBrowseAllOpen] = useState(false);
   const [pptBrowseAllTrigger, setPptBrowseAllTrigger] = useState(0);
@@ -173,7 +165,6 @@ const HomeShowcaseHub: React.FC<HomeShowcaseHubProps> = ({
       setSelectedExample(null);
       setSelectedImage(null);
       setBrowseAllOpen(false);
-      setActiveFilter('all');
       setExploreTab(HOME_SHOWCASE_EXPLORE_RECOMMENDED_ID);
     };
     const onFocusInput = (event: Event) => {
@@ -193,12 +184,7 @@ const HomeShowcaseHub: React.FC<HomeShowcaseHubProps> = ({
     setSelectedExample(null);
     setSelectedImage(null);
     setBrowseAllOpen(false);
-    setActiveFilter('all');
   }, [owner]);
-
-  useEffect(() => {
-    setActiveFilter('all');
-  }, [activeEntry]);
 
   useEffect(() => {
     if (!imageCatalog?.enabled) {
@@ -305,8 +291,8 @@ const HomeShowcaseHub: React.FC<HomeShowcaseHubProps> = ({
   };
 
   const directExamples = useMemo(
-    () => (activeDirectBuiltinCategory ? getBuiltinShowcaseExamples(activeDirectBuiltinCategory, activeFilter) : []),
-    [activeDirectBuiltinCategory, activeFilter],
+    () => (activeDirectBuiltinCategory ? getBuiltinShowcaseExamples(activeDirectBuiltinCategory) : []),
+    [activeDirectBuiltinCategory],
   );
 
   const exploreExamples = useMemo(() => {
@@ -367,7 +353,7 @@ const HomeShowcaseHub: React.FC<HomeShowcaseHubProps> = ({
             aria-label={`${example.title[language]} · ${t('homeShowcasePreviewAria')}`}
             onClick={() => setSelectedExample(example)}
             className={`group min-w-0 rounded-2xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-4 focus-visible:ring-offset-background ${
-              !full && activeFilter === 'all' ? hiddenWhenNarrow(index) : ''
+              !full ? hiddenWhenNarrow(index) : ''
             }`}
           >
             <ShowcaseCardThumbnail example={example} />
@@ -382,11 +368,11 @@ const HomeShowcaseHub: React.FC<HomeShowcaseHubProps> = ({
 
   return (
     <div className="w-full" data-home-showcase-hub={activeEntry ? 'expanded' : 'overview'}>
-      {/* Single-row 5 clean Manus-style cards */}
+      {/* Homepage shortcuts */}
       <div className="[container-type:inline-size] w-full">
         <div
           data-skin-quick-actions="true"
-          className="grid w-full grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5 [@container_(max-width:559px)]:!grid-cols-3 [@container_(max-width:399px)]:!grid-cols-2"
+          className="grid w-full grid-cols-4 gap-3 [@container_(max-width:559px)]:grid-cols-2"
         >
           {HOME_SHOWCASE_PRIMARY_ORDER.map((entryId) => {
             const meta = PRIMARY_CARDS[entryId];
@@ -408,7 +394,7 @@ const HomeShowcaseHub: React.FC<HomeShowcaseHubProps> = ({
         </div>
       </div>
 
-      {/* Direct primary category visual cover gallery (Data Analysis / Deep Research / Website) */}
+      {/* Direct primary category visual cover gallery (Data Analysis / Website) */}
       {activeDirectBuiltinCategory && (
         <section
           data-home-showcase-gallery={activeDirectBuiltinCategory}
@@ -416,26 +402,9 @@ const HomeShowcaseHub: React.FC<HomeShowcaseHubProps> = ({
           aria-label={t(CATEGORY_TITLE_KEYS[activeDirectBuiltinCategory])}
         >
           <div className="mb-4 flex items-center justify-between gap-3">
-            <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto scrollbar-hidden" role="group">
-              {BUILTIN_SHOWCASE_CATALOGS[activeDirectBuiltinCategory].filters.map((filter) => {
-                const selected = activeFilter === filter.id;
-                return (
-                  <button
-                    key={filter.id}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => setActiveFilter(filter.id)}
-                    className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
-                      selected
-                        ? 'bg-surface-raised text-foreground'
-                        : 'text-secondary hover:bg-surface-raised/60 hover:text-foreground'
-                    }`}
-                  >
-                    {filter.label[language]}
-                  </button>
-                );
-              })}
-            </div>
+            <span className="shrink-0 rounded-full bg-surface-raised px-3 py-1.5 text-xs font-medium text-foreground">
+              {BUILTIN_SHOWCASE_CATALOGS[activeDirectBuiltinCategory].filters[0].label[language]}
+            </span>
             <div className="flex shrink-0 items-center gap-2 text-xs text-secondary">
               <button
                 type="button"
@@ -610,7 +579,6 @@ const HomeShowcaseHub: React.FC<HomeShowcaseHubProps> = ({
                 HomeShowcaseCategoryId.Pptx,
                 HomeShowcaseCategoryId.DocWriting,
                 HomeShowcaseCategoryId.DataAnalysis,
-                HomeShowcaseCategoryId.DeepResearch,
                 HomeShowcaseCategoryId.Website,
               ] as const).map((tab) => {
                 const selected = modalTab === tab;

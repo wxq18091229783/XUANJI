@@ -9,12 +9,15 @@ import { cliConnectorIds, type CliConnectProgress, CliConnectStage, isCliConnect
 import { getQichachaServiceUrl, McpManagedConnection, McpManagedProvider, McpToolStatus, QICHACHA_SERVICES } from '../../../shared/mcp/constants';
 import { NeteaseMail } from '../../../shared/neteaseMail/constants';
 import { mcpCategories, neteaseMailEntry, selectMarketplaceRegistry, supportedMarketplaceEntries } from '../../data/mcpRegistry';
+import { withOpenMetadata } from '../../data/openMetadata';
 import { isTestModeEnabled } from '../../services/endpoints';
 import { i18nService } from '../../services/i18n';
 import { mcpService } from '../../services/mcp';
 import { buildOAuthRegistryInstallData, isOAuthRegistryEntry } from '../../services/mcpMarketplaceInstall';
 import {
   buildInstalledMcpItems,
+  getEditableEndpointField,
+  getRegistryCredentialFields,
   getRegistryEntryDisplayName,
   getRegistryEntryExamples,
   getRegistryEntryLocalizedDescription,
@@ -232,9 +235,10 @@ const McpManager: React.FC<{ onReturnToTask?: (sessionId: string) => Promise<voi
   useEffect(() => cancelConnectionAttempt, [cancelConnectionAttempt]);
   const [detailTarget, setDetailTarget] = useState<DetailTarget | null>(null);
   const [initialCache] = useState(() => mcpService.getCachedMarketplace());
-  const [dynamicRegistry, setDynamicRegistry] = useState<McpRegistryEntry[]>(() =>
+  const [publishedRegistry, setPublishedRegistry] = useState<McpRegistryEntry[]>(() =>
     initialCache?.registry ?? selectMarketplaceRegistry(undefined, isTestModeEnabled()),
   );
+  const dynamicRegistry = useMemo(() => withOpenMetadata(publishedRegistry), [publishedRegistry]);
   const installedRegistry = useMemo(() => {
     const listedIds = new Set(dynamicRegistry.map(entry => entry.id));
     return [...dynamicRegistry, ...supportedMarketplaceEntries.filter(entry => !listedIds.has(entry.id))];
@@ -344,7 +348,7 @@ const McpManager: React.FC<{ onReturnToTask?: (sessionId: string) => Promise<voi
       const result = await mcpService.fetchMarketplace();
       if (!isActive) return;
       if (!result) return;
-      setDynamicRegistry(result.registry);
+      setPublishedRegistry(result.registry);
       setDynamicCategories(buildCategoryOptions(result.categories));
     };
     fetchMarketplace();
@@ -1546,7 +1550,12 @@ const McpManager: React.FC<{ onReturnToTask?: (sessionId: string) => Promise<voi
     const connectorUrlTemplate = server.registryId && registryEntry?.connector?.tokenSchema
       ? registryEntry.connector.url
       : undefined;
-    if (connectorUrlTemplate) {
+    if (registryEntry && getEditableEndpointField(registryEntry)) {
+      // Never expose credentials from a user-supplied URL in the details panel.
+      if (server.url && URL.canParse(server.url)) {
+        info.push({ label: i18nService.t('mcpDetailUrl'), value: new URL(server.url).origin, mono: true });
+      }
+    } else if (connectorUrlTemplate) {
       info.push({ label: i18nService.t('mcpDetailUrl'), value: connectorUrlTemplate, mono: true });
     } else if (server.url) {
       info.push({
@@ -1757,7 +1766,7 @@ const McpManager: React.FC<{ onReturnToTask?: (sessionId: string) => Promise<voi
       );
     }
     const requiredKeyCount = getRegistryEntryRequiredKeyCount(entry);
-    const tokenFields = entry.connector?.tokenSchema?.fields ?? [];
+    const tokenFields = getRegistryCredentialFields(entry);
     const getTokenFieldLabels = (required: boolean): string => tokenFields
       .filter(field => field.required === required)
       .map(field => pickMcpConnectorText(currentLanguage, field.label, field.label_en))
@@ -1775,7 +1784,7 @@ const McpManager: React.FC<{ onReturnToTask?: (sessionId: string) => Promise<voi
     const info: McpDetailInfoRow[] = [];
     const command = getStdioCommandSummary(entry.command, entry.defaultArgs);
     if (entry.connector?.url) {
-      info.push({ label: i18nService.t('mcpDetailUrl'), value: entry.connector.url, mono: true });
+      info.push({ label: i18nService.t('mcpDetailUrl'), value: getEditableEndpointField(entry)?.defaultValue ?? entry.connector.url, mono: true });
       if (isOAuthRegistryEntry(entry)) {
         info.push({ label: i18nService.t('mcpAuthMode'), value: i18nService.t('mcpAuthOAuth') });
       }

@@ -72,9 +72,9 @@ describe('homeShowcaseDraft', () => {
   });
 
   test('stages sample CSV files for demo data analysis and restores previous draft cleanly', async () => {
-    const billExample = getBuiltinShowcaseExamples(HomeShowcaseCategoryId.DataAnalysis)[0];
+    const mergeExample = getBuiltinShowcaseExamples(HomeShowcaseCategoryId.DataAnalysis)[0];
     const prepared = await prepareHomeShowcaseDraft(
-      billExample,
+      mergeExample,
       {
         mode: ShowcaseRemixMode.Demo,
         language: 'zh',
@@ -87,11 +87,11 @@ describe('homeShowcaseDraft', () => {
     );
 
     expect(prepared).not.toBeNull();
-    expect(saveInlineFile).toHaveBeenCalledTimes(1);
-    expect(saveInlineFile.mock.calls[0]?.[0]?.fileName).toBe('personal-spending-sample.csv');
+    expect(saveInlineFile).toHaveBeenCalledTimes(2);
+    expect(saveInlineFile.mock.calls[0]?.[0]?.fileName).toBe('expenses-jan-sample.csv');
 
     const state = store.getState();
-    expect(state.cowork.draftAttachments[HOME_SHOWCASE_DRAFT_KEY]).toHaveLength(1);
+    expect(state.cowork.draftAttachments[HOME_SHOWCASE_DRAFT_KEY]).toHaveLength(2);
     expect(state.skill.activeSkillIds).toEqual(['xlsx']);
 
     expect(restoreHomeShowcaseDraft(prepared!.backup)).toBe(true);

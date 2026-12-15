@@ -35,9 +35,6 @@ const WelcomeDialog: React.FC<WelcomeDialogProps> = ({
   const notice = i18nService.t('welcomeAgreementNotice');
   const linkText = i18nService.t('welcomeAgreementLinkText');
   const [noticeBefore, noticeAfter] = notice.split('{link}');
-  const copyright = i18nService
-    .t('welcomeCopyright')
-    .replace('{year}', String(new Date().getFullYear()));
 
   return (
     <div className="fixed inset-0 z-[60] bg-surface flex flex-col items-center overflow-hidden">
@@ -77,8 +74,8 @@ const WelcomeDialog: React.FC<WelcomeDialogProps> = ({
           <img
             src="logo.png"
             alt={i18nService.t('appName')}
-            width={72}
-            height={72}
+            width={84}
+            height={84}
             className="relative rounded-2xl select-none"
             draggable={false}
           />
@@ -134,7 +131,7 @@ const WelcomeDialog: React.FC<WelcomeDialogProps> = ({
         </div>
       </div>
 
-      {/* footer: consent notice + copyright */}
+      {/* Consent notice */}
       <div className="relative z-10 flex flex-col items-center gap-1 pb-8 px-8 text-center">
         <p className="text-xs text-secondary leading-relaxed">
           {noticeBefore}
@@ -147,7 +144,6 @@ const WelcomeDialog: React.FC<WelcomeDialogProps> = ({
           </a>
           {noticeAfter}
         </p>
-        <p className="text-xs text-secondary/70">{copyright}</p>
       </div>
     </div>
   );

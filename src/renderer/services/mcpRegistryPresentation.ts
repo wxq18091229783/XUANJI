@@ -1,3 +1,4 @@
+import { McpTokenFieldType } from '../../shared/mcp/marketplace';
 import type { McpRegistryEntry, McpServerConfig } from '../types/mcp';
 import { McpRegistryEntryKind } from '../types/mcp';
 
@@ -48,10 +49,22 @@ export function getRegistryEntryExamples(entry: McpRegistryEntry, language: McpL
   return preferred.length > 0 ? preferred : (language === 'zh' ? en : zh);
 }
 
+export function getRegistryCredentialFields(entry: McpRegistryEntry) {
+  const endpoint = getEditableEndpointField(entry);
+  return (entry.connector?.tokenSchema?.fields ?? []).filter(field => field !== endpoint);
+}
+
 /** Credentials the user must supply: stdio env keys plus required connector fields. */
 export function getRegistryEntryRequiredKeyCount(entry: McpRegistryEntry): number {
-  const requiredFields = entry.connector?.tokenSchema?.fields.filter(field => field.required).length ?? 0;
+  const requiredFields = getRegistryCredentialFields(entry).filter(field => field.required).length;
   return (entry.requiredEnvKeys?.length ?? 0) + requiredFields;
+}
+
+/** A full URL input replaces the static endpoint row in the install form. */
+export function getEditableEndpointField(entry: McpRegistryEntry) {
+  const connector = entry.connector;
+  return connector?.tokenSchema?.fields.find(field =>
+    field.type === McpTokenFieldType.Url && connector.url === '${' + field.key + '}');
 }
 
 const URL_HOST_RE = /^https?:\/\/([^/?#]+)/i;
@@ -61,7 +74,7 @@ const URL_HOST_RE = /^https?:\/\/([^/?#]+)/i;
  * connector (templates keep their `${KEY}` out of view), else the command.
  */
 export function getRegistryEntryEndpointSummary(entry: McpRegistryEntry): string {
-  const url = entry.connector?.url;
+  const url = getEditableEndpointField(entry)?.defaultValue ?? entry.connector?.url;
   if (url) {
     const host = URL_HOST_RE.exec(url)?.[1];
     return host && !host.includes('${') ? host : url;

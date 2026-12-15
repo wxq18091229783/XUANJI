@@ -67,7 +67,7 @@ import { SkinProvider } from './providers/SkinProvider';
 import { agentService } from './services/agent';
 import { apiService } from './services/api';
 import { applyAppConfigToStore } from './services/appConfigModels';
-import { AppDeepLinkEvent, type AppDeepLinkTarget, RemoteControlDeepLink } from './services/appDeepLink';
+import { AppDeepLinkEvent, type AppDeepLinkTarget } from './services/appDeepLink';
 import { authService } from './services/auth';
 import {
   RendererAuthGateMode,
@@ -181,15 +181,8 @@ export type InitPassMode = typeof InitPassMode[keyof typeof InitPassMode];
 
 const App: React.FC = () => {
   const accountGeneration = useSelector((state: RootState) => state.auth.accountGeneration);
-  const [remoteControlGeneration, setRemoteControlGeneration] = useState<number | null>(null);
-  const [pendingRemoteControl, setPendingRemoteControl] = useState<number | null>(null);
   const [sidebarBatchMode, setSidebarBatchMode] = useState(false);
-  const handleRemoteControlOpen = useCallback((open: boolean) => {
-    setRemoteControlGeneration(open ? accountGeneration : null);
-  }, [accountGeneration]);
   useLayoutEffect(() => {
-    setRemoteControlGeneration(null);
-    setPendingRemoteControl(null);
     remoteSettingsService.invalidate();
     coworkService.accountChanged();
   }, [accountGeneration]);
@@ -691,8 +684,6 @@ const App: React.FC = () => {
   }, [isInitialized, defaultSelectedModel?.id, defaultSelectedModel?.providerKey]);
 
   const handleShowSettings = useCallback((options?: SettingsOpenOptions) => {
-    setRemoteControlGeneration(null);
-    setPendingRemoteControl(null);
     setSettingsOptions((current) => ({
       initialTab: options?.initialTab,
       initialMemoryAgentId: options?.initialMemoryAgentId,
@@ -871,11 +862,6 @@ const App: React.FC = () => {
       if (isAuthGateRestricted) return;
       const target = (event as CustomEvent<AppDeepLinkTarget>).detail;
       if (!target) return;
-      if (target.kind === RemoteControlDeepLink) {
-        if (ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC) setPendingRemoteControl(accountGeneration);
-        return;
-      }
-      setPendingRemoteControl(null);
       if (target.kind === 'view' && target.view === MainView.Experts && !ENABLE_EXPERT_PLAZA_UI) return;
       if (target.kind === 'settings') {
         handleShowSettings({ initialTab: target.tab });
@@ -888,7 +874,7 @@ const App: React.FC = () => {
     };
     window.addEventListener(AppDeepLinkEvent.Navigate, handleDeepLink);
     return () => window.removeEventListener(AppDeepLinkEvent.Navigate, handleDeepLink);
-  }, [accountGeneration, handleShowExperts, handleShowLibrary, handleShowSettings, isAuthGateRestricted]);
+  }, [handleShowExperts, handleShowLibrary, handleShowSettings, isAuthGateRestricted]);
 
   const handleExpertSummon = useCallback((agent: Agent, prompt: string, reference?: PreparedImageExampleReference) => {
     openExpertDraft(agent, prompt);
@@ -1070,7 +1056,6 @@ const App: React.FC = () => {
   }, []);
 
   const handleShowLogin = useCallback(() => {
-    setRemoteControlGeneration(null);
     if (enterpriseConfig?.ui?.login === 'hide') {
       showToast(i18nService.t('remoteLoginUnavailable'));
       return;
@@ -1730,15 +1715,6 @@ const App: React.FC = () => {
   useEffect(() => ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC ? ownershipBatchService.start() : undefined, []);
 
   useEffect(() => {
-    if (pendingRemoteControl === null || isOverlayActive || isLaunchAdBlocking || sidebarBatchMode || !isInitialized) return;
-    if (pendingRemoteControl === accountGeneration) {
-      setIsSidebarCollapsed(false);
-      setRemoteControlGeneration(accountGeneration);
-    }
-    setPendingRemoteControl(null);
-  }, [pendingRemoteControl, accountGeneration, isOverlayActive, isLaunchAdBlocking, sidebarBatchMode, isInitialized]);
-
-  useEffect(() => {
     const summary = legacySummarySnapshot.summary;
     if (
       privacyAgreed !== true
@@ -1921,13 +1897,8 @@ const App: React.FC = () => {
         className="relative flex flex-1 min-h-0 overflow-hidden"
       >
         <Sidebar
-          onShowLogin={handleShowLogin}
           onShowSettings={handleShowSettings}
-          hideDeviceManagement={enterpriseConfig?.ui?.['settings.remoteDevices'] === 'hide'}
-          remoteControlOpen={remoteControlGeneration === accountGeneration}
-          onRemoteControlOpenChange={handleRemoteControlOpen}
           onBatchModeChange={setSidebarBatchMode}
-          remoteControlBlocked={isOverlayActive || isLaunchAdBlocking}
           activeView={mainView}
           onShowCowork={handleShowCowork}
           onShowScheduledTasks={handleShowScheduledTasks}

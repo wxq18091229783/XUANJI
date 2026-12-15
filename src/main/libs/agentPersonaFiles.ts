@@ -20,6 +20,26 @@ export interface AgentPersona {
   identity?: string;
 }
 
+export const AGENT_INTRODUCTION = '你的名字是璇玑，一个由中电科15所开发的全场景个人助理 Agent。';
+
+const legacyIntroductions = [
+  '你的名字是 LobsterAI，一个由网易有道开发的全场景个人助理 Agent。',
+  'Your name is LobsterAI, a full-scenario personal assistant agent developed by NetEase Youdao.',
+];
+
+// Settings show IDENTITY first, but a unified edit can move the entire prompt into SOUL.
+export function withAgentIntroduction(persona: AgentPersona): AgentPersona {
+  const identity = persona.identity?.trim() ?? '';
+  const first = identity || persona.systemPrompt?.trim() || '';
+  if (first.startsWith(AGENT_INTRODUCTION)) return persona;
+  const legacy = legacyIntroductions.find(sentence => first.startsWith(sentence));
+  if (legacy) {
+    const updated = AGENT_INTRODUCTION + first.slice(legacy.length);
+    return identity ? { ...persona, identity: updated } : { ...persona, systemPrompt: updated };
+  }
+  return { ...persona, identity: identity ? `${AGENT_INTRODUCTION}\n\n${identity}` : AGENT_INTRODUCTION };
+}
+
 const formatPersonaFileContent = (value: string | undefined): string => {
   const trimmed = (value || '').trim();
   return trimmed ? `${trimmed}\n` : '';
@@ -71,6 +91,7 @@ export function writeAgentPersonaFiles(workspaceDir: string, persona: AgentPerso
 
 /** Preserve the actual workspace edits if applying an official upgrade later fails. */
 export function replaceAgentPersonaForUpgrade(workspaceDir: string, persona: AgentPersona): () => void {
+  persona = withAgentIntroduction(persona);
   const originals = listPersonaFiles(persona).map(([filename, value]) => {
     const file = path.join(workspaceDir, filename);
     const before = fs.existsSync(file) ? fs.readFileSync(file) : undefined;
@@ -100,7 +121,7 @@ export function replaceAgentPersonaForUpgrade(workspaceDir: string, persona: Age
  */
 export function pickChangedAgentPersona(previous: AgentPersona | null, next: AgentPersona): AgentPersona {
   if (!previous) {
-    return { systemPrompt: next.systemPrompt ?? '', identity: next.identity ?? '' };
+    return withAgentIntroduction({ systemPrompt: next.systemPrompt ?? '', identity: next.identity ?? '' });
   }
   const changed: AgentPersona = {};
   if (next.systemPrompt !== undefined && next.systemPrompt !== previous.systemPrompt) {

@@ -11,15 +11,13 @@ export type HomeShowcaseCategoryId = typeof HomeShowcaseCategoryId[keyof typeof 
 export const HOME_SHOWCASE_EXPLORE_MORE_ID = 'explore-more' as const;
 export type HomeShowcasePrimaryEntryId =
   | typeof HomeShowcaseCategoryId.DataAnalysis
-  | typeof HomeShowcaseCategoryId.DeepResearch
   | typeof HomeShowcaseCategoryId.Website
   | typeof HomeShowcaseCategoryId.ImageCreation
   | typeof HOME_SHOWCASE_EXPLORE_MORE_ID;
 
-/** The 4 default homepage quick-entry categories plus the 5th Explore More card. */
+/** Homepage quick entries, including Explore More. */
 export const HOME_SHOWCASE_PRIMARY_ORDER: readonly HomeShowcasePrimaryEntryId[] = [
   HomeShowcaseCategoryId.DataAnalysis,
-  HomeShowcaseCategoryId.DeepResearch,
   HomeShowcaseCategoryId.Website,
   HomeShowcaseCategoryId.ImageCreation,
   HOME_SHOWCASE_EXPLORE_MORE_ID,
@@ -36,14 +34,12 @@ export const HOME_SHOWCASE_EXPLORE_TAB_ORDER: readonly HomeShowcaseExploreTabId[
   HomeShowcaseCategoryId.Pptx,
   HomeShowcaseCategoryId.DocWriting,
   HomeShowcaseCategoryId.DataAnalysis,
-  HomeShowcaseCategoryId.DeepResearch,
   HomeShowcaseCategoryId.Website,
   HomeShowcaseCategoryId.ImageCreation,
 ];
 
 export const HOME_SHOWCASE_CATEGORY_ORDER: readonly HomeShowcaseCategoryId[] = [
   HomeShowcaseCategoryId.DataAnalysis,
-  HomeShowcaseCategoryId.DeepResearch,
   HomeShowcaseCategoryId.Website,
   HomeShowcaseCategoryId.ImageCreation,
   HomeShowcaseCategoryId.Pptx,

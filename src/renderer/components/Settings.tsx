@@ -1,4 +1,4 @@
-import { ArchiveBoxIcon, ArrowPathIcon, ArrowPathRoundedSquareIcon, ChatBubbleLeftIcon, CheckCircleIcon, CpuChipIcon, CubeIcon, EnvelopeIcon, ExclamationTriangleIcon, GlobeAltIcon, InformationCircleIcon, MagnifyingGlassIcon, QuestionMarkCircleIcon, ShieldCheckIcon, SignalIcon, SunIcon, TrashIcon, WrenchScrewdriverIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { ArchiveBoxIcon, ArrowPathIcon, ArrowPathRoundedSquareIcon, ChatBubbleLeftIcon, CheckCircleIcon, CpuChipIcon, CubeIcon, EnvelopeIcon, ExclamationTriangleIcon, GlobeAltIcon, InformationCircleIcon, MagnifyingGlassIcon, ShieldCheckIcon, SignalIcon, SunIcon, TrashIcon, WrenchScrewdriverIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 
@@ -66,15 +66,11 @@ import { companionShortcutFromKeys } from './desktopCompanion/shortcut';
 import { useDesktopCompanionState } from './desktopCompanion/useDesktopCompanionState';
 import { DshPluginEcosystemView } from './dsh/DshPluginEcosystemView';
 import ErrorMessage from './ErrorMessage';
-import FeedbackDialog from './feedback/FeedbackDialog';
 import BrainIcon from './icons/BrainIcon';
 import EditIcon from './icons/EditIcon';
 import MessageCopyIcon from './icons/MessageCopyIcon';
 import PlugIcon from './icons/PlugIcon';
-import RemoteControlIcon from './icons/RemoteControlIcon';
 import IMSettings from './im/IMSettings';
-import { RemoteDeviceHelp } from './remote/RemoteDeviceHelp';
-import { RemoteDeviceSettings } from './remote/RemoteDeviceSettings';
 import BrowserWebAccessSettings from './settings/BrowserWebAccessSettings';
 import { hasCloudSyncAttention } from './settings/CloudSyncSettingsCard';
 import DataMigrationDialogs from './settings/DataMigrationDialogs';
@@ -82,7 +78,6 @@ import DataMigrationRestoreReportCard from './settings/DataMigrationRestoreRepor
 import DataPrivacySettingsSection from './settings/DataPrivacySettingsSection';
 import FontSizeSettingRow from './settings/FontSizeSettingRow';
 import GeneralSettingsSection from './settings/GeneralSettingsSection';
-import HelpFeedbackSettings from './settings/HelpFeedbackSettings';
 import ManualDataMigrationAction from './settings/ManualDataMigrationAction';
 import MemorySettings from './settings/MemorySettings';
 import ModelDiscoveryDialog from './settings/ModelDiscoveryDialog';
@@ -107,7 +102,6 @@ import {
   parseContextWindowInput,
   parseMaxOutputTokensInput,
   type ProviderConfig,
-  providerKeys,
   providerRequiresApiKey,
   type ProvidersConfig,
   type ProviderType,
@@ -220,7 +214,6 @@ const SettingsAnalyticsSource = {
   Model: 'settings_model',
   Plugins: 'settings_plugins',
   Shortcuts: 'settings_shortcuts',
-  About: 'settings_about',
 } as const;
 
 type SettingsAnalyticsValue = string | boolean | number;
@@ -547,21 +540,6 @@ const reportShortcutSettingChanged = (
   });
 };
 
-const reportAboutAction = (
-  actionType: string,
-  result: string,
-  options: { missingEntryCount?: number } = {},
-): void => {
-  console.debug('[Settings] reporting about action analytics');
-  void reportYdAnalyzer({
-    action: LogReporterAction.AboutAction,
-    source: SettingsAnalyticsSource.About,
-    actionType,
-    result,
-    missingEntryCount: options.missingEntryCount,
-  });
-};
-
 const reportAgentEngineSettingChanged = (
   settingKey: string,
   settingValue: SettingsAnalyticsValue,
@@ -793,10 +771,6 @@ type ProviderConnectionTestResult = {
   message: string;
   provider: ProviderType;
 };
-
-const ABOUT_CONTACT_EMAIL = 'lobsterai.project@rd.netease.com';
-const ABOUT_USER_MANUAL_URL = 'https://lobsterai.youdao.com/#/docs/lobsterai_user_manual';
-const ABOUT_USER_COMMUNITY_URL = 'https://lobsterai.youdao.com/#/about';
 
 // MiniMax Portal OAuth constants
 const MINIMAX_OAUTH_CLIENT_ID = '78257093-7e40-4613-99e0-527b14b39113';
@@ -1103,7 +1077,6 @@ const Settings: React.FC<SettingsProps> = ({
   } = useSkin();
   // 状态
   const [activeTab, setActiveTab] = useState<TabType>(() => normalizeSettingsTab(initialTab));
-  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [theme, setTheme] = useState<'light' | 'dark' | 'system'>('system');
   const [themeId, setThemeId] = useState<string>(themeService.getDefaultThemeId());
   const [uiFontSize, setUiFontSize] = useState<number>(FontPreferences.UiFontSizeDefault);
@@ -1320,7 +1293,6 @@ const Settings: React.FC<SettingsProps> = ({
   // 创建引用来确保内容区域的滚动
   const contentRef = useRef<HTMLDivElement>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
-  const emailCopiedTimerRef = useRef<number | null>(null);
   const openClawGatewayCopiedTimerRef = useRef<number | null>(null);
 
   // 快捷键设置
@@ -1354,7 +1326,6 @@ const Settings: React.FC<SettingsProps> = ({
 
   // About tab
   const [appVersion, setAppVersion] = useState('');
-  const [emailCopied, setEmailCopied] = useState(false);
 
   useEffect(() => {
     window.electron.appInfo.getVersion().then(setAppVersion);
@@ -1363,31 +1334,6 @@ const Settings: React.FC<SettingsProps> = ({
   useEffect(() => {
     setShowApiKey(false);
   }, [activeProvider]);
-
-  const handleCopyContactEmail = useCallback(async () => {
-    const copied = await copyTextToClipboard(ABOUT_CONTACT_EMAIL);
-    reportAboutAction('copy_contact_email', copied ? 'success' : 'failed');
-    if (copied) {
-      setEmailCopied(true);
-      if (emailCopiedTimerRef.current != null) {
-        window.clearTimeout(emailCopiedTimerRef.current);
-      }
-      emailCopiedTimerRef.current = window.setTimeout(() => {
-        setEmailCopied(false);
-        emailCopiedTimerRef.current = null;
-      }, 1200);
-    }
-  }, []);
-
-  const handleOpenUserManual = useCallback(() => {
-    reportAboutAction('open_user_manual', 'success');
-    void window.electron.shell.openExternal(ABOUT_USER_MANUAL_URL);
-  }, []);
-
-  const handleOpenUserCommunity = useCallback(() => {
-    reportAboutAction('open_user_community', 'success');
-    void window.electron.shell.openExternal(ABOUT_USER_COMMUNITY_URL);
-  }, []);
 
   const coworkConfig = useSelector(selectCoworkConfig);
 
@@ -1530,9 +1476,6 @@ const Settings: React.FC<SettingsProps> = ({
   }, [isCleaningTempStorage, refreshTempStorageUsage, tempCleanSelectedDirs]);
 
   useEffect(() => () => {
-    if (emailCopiedTimerRef.current != null) {
-      window.clearTimeout(emailCopiedTimerRef.current);
-    }
     if (openClawGatewayCopiedTimerRef.current != null) {
       window.clearTimeout(openClawGatewayCopiedTimerRef.current);
     }
@@ -1639,7 +1582,6 @@ const Settings: React.FC<SettingsProps> = ({
                                   ? 'lm-studio'
                                   : null;
         if (legacyProviderKey) {
-          setActiveProvider(legacyProviderKey);
           const legacyHydrated: ProvidersConfig = {
             ...getDefaultProviders(),
             [legacyProviderKey]: {
@@ -1649,6 +1591,7 @@ const Settings: React.FC<SettingsProps> = ({
               baseUrl: config.api.baseUrl,
             },
           };
+          setActiveProvider(getDefaultActiveProvider(i18nService.getLanguage(), legacyHydrated));
           setProviders(legacyHydrated);
           setSavedProviders(legacyHydrated);
           savedProvidersRef.current = legacyHydrated;
@@ -1663,12 +1606,7 @@ const Settings: React.FC<SettingsProps> = ({
           ...config.providers,  // 覆盖已保存的配置
         };
 
-        // After merging, find the first enabled provider to set as activeProvider
-        // This ensures we don't use stale activeProvider from old config.api.baseUrl
-        const firstEnabledProvider = providerKeys.find(providerKey => merged[providerKey]?.enabled);
-        if (firstEnabledProvider) {
-          setActiveProvider(firstEnabledProvider);
-        }
+        setActiveProvider(getDefaultActiveProvider(i18nService.getLanguage(), merged));
 
         const hydratedProviders = Object.fromEntries(
           Object.entries(merged).map(([providerKey, providerConfig]) => {
@@ -1926,9 +1864,7 @@ const Settings: React.FC<SettingsProps> = ({
     );
     setProviders(reverted);
     if (wasUnsavedCustom) {
-      const remainingKeys = Object.keys(reverted) as ProviderType[];
-      const firstEnabled = remainingKeys.find(k => reverted[k]?.enabled);
-      setActiveProvider(firstEnabled ?? remainingKeys[0] ?? providerKeys[0]);
+      setActiveProvider(getDefaultActiveProvider(i18nService.getLanguage(), reverted));
     }
   }, [activeProvider, clearConnectionSavedTimer]);
 
@@ -2016,7 +1952,7 @@ const Settings: React.FC<SettingsProps> = ({
     if (activeProvider === key) {
       const visibleKeys = Object.keys(visibleProviders).filter(k => k !== key) as ProviderType[];
       const firstEnabled = visibleKeys.find(k => visibleProviders[k]?.enabled);
-      fallbackProvider = firstEnabled ?? visibleKeys[0] ?? providerKeys[0];
+      fallbackProvider = firstEnabled ?? visibleKeys[0] ?? getDefaultActiveProvider();
       setActiveProvider(fallbackProvider);
       setConnectionFormStatus(SettingsFormStatus.Idle);
       setConnectionSaveError(null);
@@ -3859,12 +3795,10 @@ const Settings: React.FC<SettingsProps> = ({
       { key: SettingsTabId.CoworkMemory,     label: i18nService.t('coworkMemoryTitle'),     icon: <BrainIcon className="h-5 w-5" /> },
       { key: SettingsTabId.BrowserWebAccess, label: i18nService.t('browserWebAccessTab'),   icon: <GlobeAltIcon className="h-5 w-5" /> },
       { key: SettingsTabId.Im,               label: i18nService.t('imBot'),                 icon: <ChatBubbleLeftIcon className="h-5 w-5" /> },
-      { key: SettingsTabId.RemoteDevices, label: i18nService.t('remoteDeviceManagement'), icon: <RemoteControlIcon className="h-5 w-5" /> },
       { key: SettingsTabId.Email,            label: i18nService.t('emailTab'),              icon: <EnvelopeIcon className="h-5 w-5" /> },
       { key: SettingsTabId.Plugins,          label: i18nService.t('pluginsTab'),            icon: <PlugIcon className="h-5 w-5" /> },
       { key: SettingsTabId.DataPrivacy,      label: i18nService.t('dataPrivacyTab'),        icon: <ShieldCheckIcon className="h-5 w-5" /> },
       { key: SettingsTabId.Experimental,     label: i18nService.t('experimentalTab'),       icon: <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="h-5 w-5"><path strokeLinecap="round" strokeLinejoin="round" d="M9.75 3v6.4c0 .35-.09.68-.27.98l-4.4 7.34A2 2 0 0 0 6.8 20.75h10.4a2 2 0 0 0 1.72-3.03l-4.4-7.34a1.9 1.9 0 0 1-.27-.98V3M8.25 3h7.5M7.5 14.25h9" /></svg> },
-      { key: SettingsTabId.Help,             label: i18nService.t('helpAndFeedback'),       icon: <QuestionMarkCircleIcon className="h-5 w-5" /> },
       { key: SettingsTabId.About,            label: i18nService.t('about'),                 icon: <InformationCircleIcon className="h-5 w-5" /> },
     ];
     const tabsByKey = new Map(allTabs.map((tab) => [tab.key, tab]));
@@ -4306,8 +4240,6 @@ const Settings: React.FC<SettingsProps> = ({
 
   const renderTabContent = () => {
     switch(activeTab) {
-      case SettingsTabId.RemoteDevices:
-        return <RemoteDeviceSettings onLogin={onShowLogin} loginAllowed={enterpriseConfig?.ui?.login !== 'hide'} />;
       case SettingsTabId.Experimental:
         return (
           <div className="space-y-8">
@@ -4950,24 +4882,10 @@ const Settings: React.FC<SettingsProps> = ({
       case 'plugins':
         return <DshPluginEcosystemView />;
 
-      case 'help':
-        return (
-          <HelpFeedbackSettings
-            contactEmail={ABOUT_CONTACT_EMAIL}
-            userManualUrl={ABOUT_USER_MANUAL_URL}
-            userCommunityUrl={ABOUT_USER_COMMUNITY_URL}
-            emailCopied={emailCopied}
-            onOpenFeedback={() => setFeedbackOpen(true)}
-            onCopyContactEmail={handleCopyContactEmail}
-            onOpenUserManual={handleOpenUserManual}
-            onOpenUserCommunity={handleOpenUserCommunity}
-          />
-        );
-
       case 'about':
         return (
           <div className="flex min-h-full flex-col items-center justify-center py-8 text-center">
-            <img src="logo.png" alt="" draggable={false} className="mb-4 h-24 w-24 select-none" />
+            <img src="logo.png" alt="" draggable={false} className="mb-4 h-28 w-28 select-none" />
             <h3 className="text-2xl font-semibold text-foreground">{i18nService.t('appName')}</h3>
             <p className="mt-1 text-sm text-secondary">{i18nService.t('appTagline')}</p>
             {appVersion && <span className="mt-3 text-xs text-muted">v{appVersion}</span>}
@@ -5030,7 +4948,6 @@ const Settings: React.FC<SettingsProps> = ({
           <div className="flex justify-between items-center gap-3 px-6 pt-5 pb-3 shrink-0">
             <div className="flex min-w-0 items-center gap-1.5">
               <h3 className={`min-w-0 truncate ${SETTINGS_PAGE_TITLE_TEXT} font-semibold text-foreground`}>{activeTabLabel}</h3>
-              {activeTab === SettingsTabId.RemoteDevices && <RemoteDeviceHelp />}
             </div>
             <button
               onClick={guardedClose}
@@ -5370,7 +5287,6 @@ const Settings: React.FC<SettingsProps> = ({
             formatSize={formatBackupSize}
           />
 
-          {feedbackOpen && <FeedbackDialog onClose={() => setFeedbackOpen(false)} />}
       </SkinPresentationScope>
     </Modal>
   );

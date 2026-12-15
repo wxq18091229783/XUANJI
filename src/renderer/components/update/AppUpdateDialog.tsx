@@ -142,9 +142,9 @@ const AppUpdateDialog: React.FC<AppUpdateDialogProps> = ({
         <div className={`flex items-center gap-4 ${canDismiss ? 'pr-8' : ''}`}>
           <img
             src="logo.png"
-            alt="LobsterAI"
-            width={48}
-            height={48}
+            alt={i18nService.t('appName')}
+            width={56}
+            height={56}
             className="h-12 w-12 shrink-0 select-none rounded-[14px] shadow-card ring-1 ring-foreground/10 dark:ring-white/15"
             draggable={false}
           />

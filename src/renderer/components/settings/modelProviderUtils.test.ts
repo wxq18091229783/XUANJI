@@ -278,5 +278,16 @@ test('formatCompactTokenCount formats common token sizes concisely', () => {
 
 test('getDefaultActiveProvider picks the first visible provider for the active locale', () => {
   expect(getDefaultActiveProvider('zh')).toBe(ProviderName.DeepSeek);
-  expect(getDefaultActiveProvider('en')).toBe(ProviderName.OpenAI);
+  expect(getDefaultActiveProvider('en')).toBe(ProviderName.Anthropic);
+});
+
+test('saved credentials for removed providers never select them in model settings', () => {
+  const saved = {
+    [ProviderName.OpenAI]: providerConfig(),
+    [ProviderName.Gemini]: providerConfig(),
+    [ProviderName.Xai]: providerConfig(),
+    [ProviderName.DeepSeek]: providerConfig({ enabled: false }),
+  };
+  expect(getDefaultActiveProvider('zh', saved)).toBe(ProviderName.DeepSeek);
+  expect(getDefaultActiveProvider('en', { ...saved, custom_0: providerConfig() })).toBe('custom_0');
 });

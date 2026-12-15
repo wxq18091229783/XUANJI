@@ -193,7 +193,7 @@ const translations: Record<LanguageType, Record<string, string>> = {
     questionNotificationBody: '需要你回答问题后才能继续',
     browserCredentialApprovalHeader: '保存的登录信息',
     browserCredentialApprovalTitle: '允许 Agent 自动登录',
-    browserCredentialApprovalSubtitle: 'LobsterAI 将在隔离页面中填写，密码不会提供给 Agent。',
+    browserCredentialApprovalSubtitle: '璇玑 将在隔离页面中填写，密码不会提供给 Agent。',
     browserCredentialApprovalQuestion: '是否允许 Agent 使用账号 {username} 登录 {origin}？',
     browserCredentialApprovalReason: 'Agent 给出的原因：{reason}',
     browserCredentialApprovalAllow: '允许并继续',
@@ -202,7 +202,7 @@ const translations: Record<LanguageType, Record<string, string>> = {
     browserCredentialApprovalDenyDescription: '不使用保存的登录信息',
     browserCredentialSelectionQuestion: '选择允许 Agent 用于登录 {origin} 的账号',
     browserCredentialSelectionTitle: '选择登录账号',
-    browserCredentialSelectionSubtitle: '选定后，LobsterAI 将自动完成账号密码填写。',
+    browserCredentialSelectionSubtitle: '选定后，璇玑 将自动完成账号密码填写。',
     browserCredentialSelectionDescription: '使用该账号继续登录',
     contextMenuCut: '剪切',
     contextMenuCopy: '复制',
@@ -380,13 +380,15 @@ const translations: Record<LanguageType, Record<string, string>> = {
     enterpriseMediaQuotaUnavailable: '当前团队的媒体生成额度暂不可用。',
 
     // Data migration dialogs
-    dataMigrationBackupDialogTitle: '备份 LobsterAI 数据',
-    dataMigrationRestoreDialogTitle: '导入 LobsterAI 数据备份',
-    dataMigrationBackupArchiveFilter: 'LobsterAI 备份包',
+    dataMigrationBackupFailed: '备份璇玑数据失败',
+    dataMigrationRestoreFailed: '导入璇玑数据备份失败',
+    dataMigrationBackupDialogTitle: '备份 璇玑 数据',
+    dataMigrationRestoreDialogTitle: '导入 璇玑 数据备份',
+    dataMigrationBackupArchiveFilter: '璇玑 备份包',
     dataMigrationAllFilesFilter: '所有文件',
     dataMigrationBackupBlockedByActiveWorkloads:
       '当前有正在运行的 Agent 或定时任务，请停止或等待任务完成后再备份。',
-    dataMigrationRestoreProgressTitle: '正在导入 LobsterAI 数据',
+    dataMigrationRestoreProgressTitle: '正在导入 璇玑 数据',
     dataMigrationRestoreProgressDesc: '正在恢复备份并校验数据，完成后应用会自动重启。',
     dataMigrationRestoreProgressWarning: '请不要关闭应用或重启电脑，否则可能中断本次数据迁移。',
     dataMigrationPhaseCheckingSpace: '正在检查磁盘剩余空间...',
@@ -571,7 +573,7 @@ const translations: Record<LanguageType, Record<string, string>> = {
     imPopoFillWsCredentials: '请补全 appKey、appSecret 和 aesKey 后重新测试连通性。',
     imPopoConfigReady: 'POPO 配置已就绪。',
     imPopoConnected: 'POPO 机器人已连接到 DSH 渠道。',
-    imPopoPairingPrompt: '请在 LobsterAI 的此机器人设置中批准配对码 {code}，然后重新发送消息。',
+    imPopoPairingPrompt: '请在 璇玑 的此机器人设置中批准配对码 {code}，然后重新发送消息。',
 
     // Email Channel
     emailSettings: '邮件设置',
@@ -811,7 +813,7 @@ const translations: Record<LanguageType, Record<string, string>> = {
     questionNotificationBody: 'Waiting for your answer to continue.',
     browserCredentialApprovalHeader: 'Saved login',
     browserCredentialApprovalTitle: 'Allow Agent sign-in',
-    browserCredentialApprovalSubtitle: 'LobsterAI fills the isolated page without revealing the password to the Agent.',
+    browserCredentialApprovalSubtitle: 'XUANJI fills the isolated page without revealing the password to the Agent.',
     browserCredentialApprovalQuestion: 'Allow the Agent to sign in to {origin} as {username}?',
     browserCredentialApprovalReason: 'Reason from the Agent: {reason}',
     browserCredentialApprovalAllow: 'Allow and continue',
@@ -820,7 +822,7 @@ const translations: Record<LanguageType, Record<string, string>> = {
     browserCredentialApprovalDenyDescription: 'Do not use the saved login',
     browserCredentialSelectionQuestion: 'Choose an account the Agent may use to sign in to {origin}',
     browserCredentialSelectionTitle: 'Choose a sign-in account',
-    browserCredentialSelectionSubtitle: 'LobsterAI will fill the selected account automatically.',
+    browserCredentialSelectionSubtitle: 'XUANJI will fill the selected account automatically.',
     browserCredentialSelectionDescription: 'Continue with this account',
     contextMenuCut: 'Cut',
     contextMenuCopy: 'Copy',
@@ -1018,13 +1020,15 @@ const translations: Record<LanguageType, Record<string, string>> = {
     enterpriseMediaQuotaUnavailable: 'Media generation quota is unavailable for this team.',
 
     // Data migration dialogs
-    dataMigrationBackupDialogTitle: 'Back Up LobsterAI Data',
-    dataMigrationRestoreDialogTitle: 'Import LobsterAI Data Backup',
-    dataMigrationBackupArchiveFilter: 'LobsterAI Backup',
+    dataMigrationBackupFailed: 'Failed to back up XUANJI data',
+    dataMigrationRestoreFailed: 'Failed to import XUANJI data backup',
+    dataMigrationBackupDialogTitle: 'Back Up XUANJI Data',
+    dataMigrationRestoreDialogTitle: 'Import XUANJI Data Backup',
+    dataMigrationBackupArchiveFilter: 'XUANJI Backup',
     dataMigrationAllFilesFilter: 'All Files',
     dataMigrationBackupBlockedByActiveWorkloads:
       'An agent or scheduled task is still running. Stop it or wait for it to finish before backing up.',
-    dataMigrationRestoreProgressTitle: 'Importing LobsterAI data',
+    dataMigrationRestoreProgressTitle: 'Importing XUANJI data',
     dataMigrationRestoreProgressDesc:
       'Restoring the backup and validating data. LobsterAI will restart automatically when finished.',
     dataMigrationRestoreProgressWarning:
@@ -1034,7 +1038,7 @@ const translations: Record<LanguageType, Record<string, string>> = {
     dataMigrationPhaseExtracting: 'Extracting and validating backup archive...',
     dataMigrationPhaseSanitizing: 'Rewriting paths and preparing migrated data...',
     dataMigrationPhaseApplying: 'Applying restored data and verifying integrity...',
-    dataMigrationPhaseCompleted: 'Import complete. Restarting LobsterAI...',
+    dataMigrationPhaseCompleted: 'Import complete. Restarting XUANJI...',
 
     decisionModelErrorInvalidEndpoint: 'Enter a valid HTTP or HTTPS endpoint URL.',
     decisionModelErrorMissingModel: 'Select or enter a model ID.',
@@ -1237,7 +1241,7 @@ const translations: Record<LanguageType, Record<string, string>> = {
       'Please provide the appKey, appSecret, and aesKey and test connectivity again.',
     imPopoConfigReady: 'POPO configuration is ready.',
     imPopoConnected: 'The POPO bot is connected to the DSH channel.',
-    imPopoPairingPrompt: 'Approve pairing code {code} in this bot’s LobsterAI settings, then send your message again.',
+    imPopoPairingPrompt: 'Approve pairing code {code} in this bot’s XUANJI settings, then send your message again.',
 
     // Email Channel
     emailSettings: 'Email Settings',

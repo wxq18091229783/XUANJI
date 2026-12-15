@@ -1153,10 +1153,10 @@ test('v2 backup excludes dsh-profile/cache and memory-fts.sqlite*, validates dsh
   sourceMemory.addMemory('main', 'Remember lobster backup code: CORAL-2026', 'Backup');
   sourceMemory.appendDailyNote('main', 'Daily backup note', new Date('2026-11-20T00:00:00Z'));
   expect(sourceMemory.search('main', 'CORAL-2026')).toHaveLength(1);
-  // Simulate WAL sidecars existing beside memory-fts.sqlite
+  sourceMemory.close();
+  // Windows locks the shared-memory file until SQLite closes the index.
   writeFile(path.join(sourceUserData, 'workspaces', `${MEMORY_FTS_DB_NAME}-wal`), 'wal-stub');
   writeFile(path.join(sourceUserData, 'workspaces', `${MEMORY_FTS_DB_NAME}-shm`), 'shm-stub');
-  sourceMemory.close();
 
   // Pre-seed targetUserData with stale memory + open-and-closed FTS index to ensure stale FTS is cleared on restore
   const targetOldMemory = new LobsterMemoryService(path.join(targetUserData, 'workspaces'));

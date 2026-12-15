@@ -1,4 +1,4 @@
-import { type ProviderConfig, ProviderRegistry } from '@shared/providers';
+import { type ProviderConfig, ProviderName, ProviderRegistry } from '@shared/providers';
 
 import {
   BROWSER_DISPLAY_MODE_MIGRATION_VERSION,
@@ -294,16 +294,15 @@ export const CONFIG_KEYS = {
 };
 
 // 模型提供商分类
-export const EN_PRIORITY_PROVIDERS = ['openai', 'anthropic', 'gemini'] as const;
-// Provider lists derived from ProviderRegistry — single source of truth
-export const CHINA_PROVIDERS = [...ProviderRegistry.idsByRegion('china')] as const;
-export const GLOBAL_PROVIDERS = ProviderRegistry.idsByRegion('global');
+const EXCLUDED_SETTINGS_PROVIDERS: ReadonlySet<string> = new Set([
+  ProviderName.Gemini,
+  ProviderName.OpenAI,
+  ProviderName.Xai,
+]);
 
 export const getVisibleProviders = (language: 'zh' | 'en'): readonly string[] => {
-  if (language === 'zh') {
-    return ProviderRegistry.idsForZhLocale();
-  }
-  return ProviderRegistry.idsForEnLocale();
+  const ids = language === 'zh' ? ProviderRegistry.idsForZhLocale() : ProviderRegistry.idsForEnLocale();
+  return ids.filter(id => !EXCLUDED_SETTINGS_PROVIDERS.has(id));
 };
 
 /**

@@ -71,13 +71,13 @@ function renderWithStore(node: React.ReactElement) {
 describe('HomeShowcaseHub single-row Manus layout & cover image gallery', () => {
   test('maps a real cover image asset for every single built-in showcase example', () => {
     const allExamples = getAllBuiltinShowcaseExamples();
-    expect(allExamples).toHaveLength(40);
+    expect(allExamples).toHaveLength(20);
     for (const example of allExamples) {
       expect(SHOWCASE_COVER_IMAGES[example.id]).toBeTruthy();
     }
   });
 
-  test('renders single-row 5 cards in exact order: Data, Deep Research, Website, Image, Explore More', () => {
+  test('shows Data, Website, Image and Explore More in order', () => {
     i18nService.setLanguage('zh', { persist: false });
     const html = renderWithStore(
       React.createElement(HomeShowcaseHub, {
@@ -88,7 +88,7 @@ describe('HomeShowcaseHub single-row Manus layout & cover image gallery', () => 
     );
 
     expect(html).toContain('data-home-showcase-hub="overview"');
-    expect(html).toContain('md:grid-cols-5');
+    expect(html).toContain('grid-cols-4');
 
     const dataIdx = html.indexOf('data-home-category-card="data-analysis"');
     const researchIdx = html.indexOf('data-home-category-card="deep-research"');
@@ -97,13 +97,13 @@ describe('HomeShowcaseHub single-row Manus layout & cover image gallery', () => 
     const moreIdx = html.indexOf('data-home-category-card="explore-more"');
 
     expect(dataIdx).toBeGreaterThan(-1);
-    expect(researchIdx).toBeGreaterThan(dataIdx);
-    expect(websiteIdx).toBeGreaterThan(researchIdx);
+    expect(researchIdx).toBe(-1);
+    expect(websiteIdx).toBeGreaterThan(dataIdx);
     expect(imageIdx).toBeGreaterThan(websiteIdx);
     expect(moreIdx).toBeGreaterThan(imageIdx);
 
     expect(html).toContain('数据分析');
-    expect(html).toContain('深度调研');
+    expect(html).not.toContain('深度调研');
     expect(html).toContain('创建网站');
     expect(html).toContain('图像创作');
     expect(html).toContain('探索更多');
@@ -113,7 +113,7 @@ describe('HomeShowcaseHub single-row Manus layout & cover image gallery', () => 
     expect(html).toContain('line-clamp-2 w-full text-sm font-medium leading-snug text-foreground');
     expect(html).toContain('h-6 w-6');
     expect(html).not.toContain('text-[13.5px]');
-    // Slides and Docs are housed inside Explore More, not in the primary 5-card row.
+    // Slides and Docs are housed inside Explore More, not in the primary row.
     expect(html).not.toContain('data-home-category-card="pptx"');
     expect(html).not.toContain('data-home-category-card="doc-writing"');
   });
@@ -130,11 +130,27 @@ describe('HomeShowcaseHub single-row Manus layout & cover image gallery', () => 
 
     expect(html).toContain('data-home-showcase-hub="expanded"');
     expect(html).toContain('data-home-showcase-gallery="data-analysis"');
-    expect(html).toContain('data-showcase-example="data-personal-bill"');
+    expect(html).toContain('data-showcase-example="data-multi-merge"');
     expect(html).toContain('<img ');
-    expect(html).toContain('data-personal-bill.jpg');
+    expect(html).toContain('data-multi-merge.jpg');
+    expect(html).toContain('表格效率');
+    expect(html).toContain('data-image-to-excel');
+    expect(html).not.toContain('data-personal-bill');
     expect(html).toContain('text-xs font-medium leading-5 text-foreground');
     expect(html).not.toContain('text-[13px]');
+  });
+
+  test('only shows mini tools under website creation', () => {
+    i18nService.setLanguage('zh', { persist: false });
+    const html = renderWithStore(React.createElement(HomeShowcaseHub, {
+      selectedCategoryId: HomeShowcaseCategoryId.Website,
+      onCategorySelect: vi.fn(),
+      onDraftReady: vi.fn(),
+    }));
+    expect(html).toContain('实用小工具');
+    expect(html).toContain('web-life-calculator');
+    expect(html).toContain('web-interactive-explainer');
+    expect(html).not.toContain('web-family-trip');
   });
 
   test('renders multi-category Explore More discovery bar featuring Slides and Document Writing', () => {
@@ -154,7 +170,7 @@ describe('HomeShowcaseHub single-row Manus layout & cover image gallery', () => 
     expect(html).toContain('为你推荐');
     expect(html).toContain('幻灯片');
     expect(html).toContain('文档写作');
-    // Recommended feed includes curated Slides, Docs, Web, Research, and Data covers.
+    expect(html).not.toContain('深度调研');
     expect(html).toContain('data-showcase-example="ppt-tpl-dark-keynote"');
     expect(html).toContain('data-showcase-example="doc-contract-review"');
   });
@@ -171,6 +187,7 @@ describe('HomeShowcaseHub single-row Manus layout & cover image gallery', () => 
     );
 
     expect(html).toContain(`data-home-showcase-dialog="${example.id}"`);
+    expect(html).toContain('璇玑生成');
     expect(html).toContain('research-appliance-buy.jpg');
     expect(html).toContain('用示例直接试做');
     expect(html).toContain('用我的内容做同款');

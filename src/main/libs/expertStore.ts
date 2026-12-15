@@ -4,6 +4,7 @@ import https from 'node:https';
 import path from 'node:path';
 
 import { parseAgentAvatarImageUrl, RemoteExpertAvatar } from '../../shared/agent/avatar';
+import { selectPlazaCatalog } from '../../shared/agent/expertCatalog';
 import { parseExpertCatalog, parseExpertStoreManifest } from '../../shared/agent/expertCatalogValidation';
 import type { ExpertCatalog, ExpertStoreManifest } from '../../shared/agent/presets';
 import { usageFailureCode, type UsageParams } from '../../shared/analytics/usage';
@@ -49,6 +50,7 @@ interface CachedCatalog {
 interface ExpertStoreOptions {
   getEndpoint: () => string;
   cacheDirectory: string;
+  bundledCatalog?: unknown;
   fetchText?: typeof fetchExpertStoreText;
   now?: () => number;
   onLoad?: (fields: UsageParams) => void;
@@ -56,7 +58,7 @@ interface ExpertStoreOptions {
 }
 
 interface StoreEntry {
-  cached?: CachedCatalog;
+  manifest?: ExpertStoreManifest;
   catalog?: ExpertCatalog;
   avatarKeys?: ReadonlyMap<string, string>;
   refreshAfter: number;
@@ -70,7 +72,8 @@ function validateContent(manifest: ExpertStoreManifest, content: string): Expert
   }
   const catalog = parseExpertCatalog(JSON.parse(content));
   if (catalog.version !== manifest.version) throw new Error('Expert catalog version mismatch');
-  return catalog;
+  // Scope both downloads and offline reads after checking the original payload.
+  return selectPlazaCatalog(catalog);
 }
 
 function remoteAvatarKeys(catalog: ExpertCatalog): Map<string, string> {
@@ -111,10 +114,20 @@ export class ExpertStore {
       entry = { refreshAfter: 0 };
       this.entries.set(endpoint, entry);
     }
-    if (entry.pending) return entry.pending;
+    // Serve the packaged snapshot immediately, even on a first launch without a network.
+    // Never mark it as a downloaded manifest or persist it in an endpoint's cache.
+    if (!entry.catalog && this.options.bundledCatalog) {
+      this.setCatalog(endpoint, entry, parseExpertCatalog(this.options.bundledCatalog));
+    }
+    const local = this.options.bundledCatalog && entry.catalog ? entry.catalog : undefined;
+    if (entry.pending) return local ? Promise.resolve(local) : entry.pending;
     if (entry.catalog && entry.refreshAfter > this.now()) return Promise.resolve(entry.catalog);
     const activeEntry = entry;
     activeEntry.pending = this.load(endpoint, activeEntry).finally(() => { activeEntry.pending = undefined; });
+    if (local) {
+      void activeEntry.pending.catch(error => console.warn('[ExpertStore] Background refresh failed:', error));
+      return Promise.resolve(local);
+    }
     return activeEntry.pending;
   }
 
@@ -144,7 +157,7 @@ export class ExpertStore {
     const startedAt = this.now();
     let phase: ExpertCatalogLoadPhase = ExpertCatalogLoadPhase.Manifest;
     const cachePath = path.join(this.options.cacheDirectory, `${createHash('sha256').update(endpoint).digest('hex')}.json`);
-    if (!entry.cached) {
+    if (!entry.manifest) {
       try {
         const serialized = await readFile(cachePath, 'utf8');
         // The file wraps raw JSON content, so allow escaping overhead.
@@ -153,7 +166,7 @@ export class ExpertStore {
         if (cached.endpoint !== endpoint || typeof cached.content !== 'string') throw new Error('Invalid expert cache');
         cached.manifest = parseExpertStoreManifest(cached.manifest);
         this.setCatalog(endpoint, entry, validateContent(cached.manifest, cached.content));
-        entry.cached = cached;
+        entry.manifest = cached.manifest;
       } catch {
         // A missing/corrupt cache is replaced only after a fully validated fetch.
       }
@@ -162,7 +175,7 @@ export class ExpertStore {
       const response = JSON.parse(await this.fetchText(endpoint, MAX_MANIFEST_BYTES));
       const value = response?.data?.value;
       const manifest = parseExpertStoreManifest(typeof value === 'string' ? JSON.parse(value) : value);
-      if (entry.cached?.manifest.sha256 !== manifest.sha256 || entry.cached.manifest.version !== manifest.version) {
+      if (entry.manifest?.sha256 !== manifest.sha256 || entry.manifest.version !== manifest.version) {
         phase = ExpertCatalogLoadPhase.Catalog;
         const content = await this.fetchText(manifest.catalogUrl, MAX_CATALOG_BYTES);
         phase = ExpertCatalogLoadPhase.Validation;
@@ -177,7 +190,7 @@ export class ExpertStore {
           console.warn('[ExpertStore] Failed to persist catalog:', error);
         }
         this.setCatalog(endpoint, entry, catalog);
-        entry.cached = cached;
+        entry.manifest = manifest;
       }
       entry.refreshAfter = this.now() + REFRESH_INTERVAL_MS;
       this.reportLoad({ outcome: 'succeeded', catalogVersion: entry.catalog?.version, durationMs: this.now() - startedAt, cacheFallback: false });

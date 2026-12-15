@@ -11,6 +11,7 @@ import { AgentDraftErrorCode, AgentDraftMode } from '../../../shared/agent/draft
 import { ExpertFixtureId } from '../../../shared/agent/expertCatalogFixture';
 import { ModelThinkingLevel } from '../../../shared/providers/modelThinking';
 import { AgentAccessError, withTrustedAgentWrite } from '../../agentOwnership';
+import { AGENT_INTRODUCTION } from '../../libs/agentPersonaFiles';
 import { type AgentHandlerDeps, notifyAgentsChanged, registerAgentHandlers } from './handlers';
 
 vi.mock('electron', () => ({
@@ -185,7 +186,7 @@ test('installing a preset writes its persona over files left by a deleted agent 
 
   expect(await invoke()).toMatchObject({ success: true });
   expect(readPersonaFile(ExpertFixtureId.Data, 'SOUL.md')).toBe('Preset soul\n');
-  expect(readPersonaFile(ExpertFixtureId.Data, 'IDENTITY.md')).toBe('Preset identity\n');
+  expect(readPersonaFile(ExpertFixtureId.Data, 'IDENTITY.md')).toBe(AGENT_INTRODUCTION + '\n\nPreset identity\n');
 });
 
 test('summoning an existing preset keeps the persona its workspace already has', async () => {
@@ -222,7 +223,7 @@ test('creating an agent writes its persona over files left by a deleted agent wi
 
   expect(result).toMatchObject({ success: true });
   expect(readPersonaFile('writer', 'SOUL.md')).toBe('Writer soul\n');
-  expect(readPersonaFile('writer', 'IDENTITY.md')).toBe('');
+  expect(readPersonaFile('writer', 'IDENTITY.md')).toBe(AGENT_INTRODUCTION + '\n');
   expect(sync).toHaveBeenCalledExactlyOnceWith({ reason: 'agent-created' });
 });
 

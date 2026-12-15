@@ -4,6 +4,15 @@ export const AgentId = {
 
 export type AgentId = typeof AgentId[keyof typeof AgentId];
 
+export const ExpertCategoryId = {
+  Office: 'office',
+  Engineering: 'engineering',
+  Research: 'research',
+  Learning: 'learning',
+  Design: 'design',
+} as const;
+export type ExpertCategoryId = typeof ExpertCategoryId[keyof typeof ExpertCategoryId];
+
 export const AgentSource = {
   Custom: 'custom',
   Preset: 'preset',

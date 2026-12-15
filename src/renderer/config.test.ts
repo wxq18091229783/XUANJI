@@ -148,20 +148,16 @@ test('getVisibleProviders exposes the same providers in zh and en, with global p
 
   const xiaomiIdx = zh.indexOf(ProviderName.Xiaomi);
   expect(zh.slice(xiaomiIdx + 1)).toEqual([
-    ProviderName.OpenAI,
     ProviderName.Anthropic,
-    ProviderName.Gemini,
-    ProviderName.Xai,
     ProviderName.Copilot,
     ProviderName.OpenRouter,
     ProviderName.Ollama,
     ProviderName.LmStudio,
   ]);
 
-  expect(en.slice(0, 4)).toEqual([
-    ProviderName.OpenAI,
-    ProviderName.Anthropic,
-    ProviderName.Gemini,
-    ProviderName.Xai,
-  ]);
+  expect(en[0]).toBe(ProviderName.Anthropic);
+  for (const removed of [ProviderName.OpenAI, ProviderName.Gemini, ProviderName.Xai]) {
+    expect(zh).not.toContain(removed);
+    expect(en).not.toContain(removed);
+  }
 });

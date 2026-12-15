@@ -592,7 +592,7 @@ describe('orb edge snapping', () => {
     // Display changes and skin switches must not persist the laptop's default x coordinate.
     screen.emit('display-metrics-changed');
     manager.setPreferences({ skin: 'ruanruanxia' });
-    expect(orb().bounds.x).toBe(laptop.workArea.width - DesktopCompanionSize.Orb.width);
+    expect(orb().bounds.x).toBe(laptop.workArea.width - DesktopCompanionSize.BrandOrb.width);
     manager.setPreferences({ skin: 'lobster' });
     expect(values.get(DesktopCompanionStoreKey.Position)).toBeUndefined();
 
@@ -1162,32 +1162,28 @@ describe('desktop companion lifecycle', () => {
     expect(manager.getState().preferences).toMatchObject({ skin: DEFAULT_COMPANION_SKIN, contextHints: false });
     expect(orb().bounds).toMatchObject(DesktopCompanionSize.BrandOrb);
     const skins = menu().find(item => item.label === 'desktopCompanionChangeSkin')!.submenu as MenuItemConstructorOptions[];
-    expect(skins.map(item => item.label)).toEqual([
-      'desktopCompanionSkinLobster', 'desktopCompanionSkinRuanruanxia', 'desktopCompanionSkinXingxingxing',
-      'desktopCompanionSkinShaee', 'desktopCompanionSkinZhangduoduo', 'desktopCompanionSkinJingyiming',
-      'desktopCompanionSkinLiuliuyu', 'desktopCompanionSkinDanpapa', 'desktopCompanionSkinQingqingpiao',
-    ]);
+    expect(skins.map(item => item.label)).toEqual(['desktopCompanionSkinLobster']);
     expect(skins[0].checked).toBe(true);
   });
 
-  test('the brand mark fits its orb, and switching skins keeps the orb centered', () => {
+  test('the brand mark fits its orb, and a retired skin keeps the orb centered', () => {
     values.set(DesktopCompanionStoreKey.Preferences, { enabled: true });
     values.set(DesktopCompanionStoreKey.Position, { x: 600, y: 400 });
     create();
     const center = () => ({ x: orb().bounds.x + orb().bounds.width / 2, y: orb().bounds.y + orb().bounds.height / 2 });
     expect(orb().bounds).toMatchObject(DesktopCompanionSize.BrandOrb);
-    expect(DesktopCompanionSize.BrandMark).toBe(40);
+    expect(DesktopCompanionSize.BrandMark).toBe(48);
     expect(orb().bounds.width).toBeGreaterThan(DesktopCompanionSize.BrandMark + 8);
     const start = center();
     manager.setPreferences({ skin: 'ruanruanxia' });
-    expect(orb().bounds).toMatchObject(DesktopCompanionSize.Orb);
+    expect(orb().bounds).toMatchObject(DesktopCompanionSize.BrandOrb);
     expect(center()).toEqual(start);
     manager.setPreferences({ skin: 'lobster' });
     expect(orb().bounds).toMatchObject(DesktopCompanionSize.BrandOrb);
     expect(center()).toEqual(start);
   });
 
-  test('switching skins keeps a docked orb flush against its edge', () => {
+  test('a retired skin keeps a docked orb flush against its edge', () => {
     values.set(DesktopCompanionStoreKey.Preferences, { enabled: true });
     values.set(DesktopCompanionStoreKey.Position, {
       x: 1280 - DesktopCompanionSize.BrandOrb.width,
@@ -1199,7 +1195,7 @@ describe('desktop companion lifecycle', () => {
     create();
     expect(orb().bounds.x + orb().bounds.width).toBe(1280);
     manager.setPreferences({ skin: 'ruanruanxia' });
-    expect(orb().bounds).toMatchObject(DesktopCompanionSize.Orb);
+    expect(orb().bounds).toMatchObject(DesktopCompanionSize.BrandOrb);
     expect(orb().bounds.x + orb().bounds.width).toBe(1280);
     manager.setPreferences({ skin: 'lobster' });
     expect(orb().bounds).toMatchObject(DesktopCompanionSize.BrandOrb);
@@ -2782,7 +2778,7 @@ describe('orb menu on macOS', () => {
       'desktopCompanionChangeSkin', 'desktopCompanionSnoozeToday', 'desktopCompanionSettings',
     ]);
     expect(state.items.filter(item => item.divided).map(item => item.label)).toEqual(['desktopCompanionSettings']);
-    expect(state.items[0].submenu!.map(item => item.checked)).toEqual([true, false, false, false, false, false, false, false, false]);
+    expect(state.items[0].submenu!.map(item => item.checked)).toEqual([true]);
     expect(state.cards).toEqual({ root: expect.any(Object), [state.items[0].id]: expect.any(Object) });
     // Beside the orb in the lower right, rising from its middle, wherever the pointer is.
     const menuHeight = CompanionContextMenuSize.Chrome * 2 + CompanionContextMenuSize.Item * 3 + CompanionContextMenuSize.Divider;
@@ -2812,9 +2808,9 @@ describe('orb menu on macOS', () => {
 
     const second = openMenu();
     second.ready();
-    second.run(second.state.items[0].submenu![1].id);
-    expect(manager.getState().preferences.skin).toBe('ruanruanxia');
-    expect(orb().bounds).toMatchObject(DesktopCompanionSize.Orb);
+    second.run(second.state.items[0].submenu![0].id);
+    expect(manager.getState().preferences.skin).toBe(DEFAULT_COMPANION_SKIN);
+    expect(orb().bounds).toMatchObject(DesktopCompanionSize.BrandOrb);
     second.run(second.state.items[1].id);
     expect(manager.getState().snooze).toBeNull();
   });

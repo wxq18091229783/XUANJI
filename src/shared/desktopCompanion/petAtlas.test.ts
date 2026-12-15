@@ -1,8 +1,6 @@
-import fs from 'node:fs';
-import path from 'node:path';
-
 import { describe, expect, test } from 'vitest';
 
+import { DEFAULT_COMPANION_SKIN } from './constants';
 import {
   computePetAtlasLayout,
   findVerticalAlphaBounds,
@@ -19,10 +17,9 @@ import {
   PetAtlasVersion,
   PetDragDirection,
   PetHoverBeat,
-  type RawPetManifest,
   resolvePetAction,
 } from './petAtlas';
-import { COMPANION_SKINS, CompanionSkinKind, skinHasPetAtlas } from './skins';
+import { COMPANION_SKINS, CompanionSkinKind, normalizeCompanionSkin, skinHasPetAtlas } from './skins';
 
 const base: PetActionResolutionInput = {
   skinKind: CompanionSkinKind.Image,
@@ -158,38 +155,14 @@ describe('Codex pet atlas layout calibration', () => {
   });
 });
 
-describe('bundled Codex pet package integrity', () => {
-  const publicDir = path.resolve(process.cwd(), 'public');
-
-  test('brand skin never declares a pet atlas while every sea-friend skin ships a valid Codex WebP atlas on disk', () => {
-    const brand = COMPANION_SKINS.find(skin => skin.kind === CompanionSkinKind.Brand);
-    expect(brand?.petManifest).toBeUndefined();
-    expect(skinHasPetAtlas(brand!.id)).toBe(false);
-
-    const imageSkins = COMPANION_SKINS.filter(skin => skin.kind === CompanionSkinKind.Image);
-    expect(imageSkins).toHaveLength(8);
-
-    for (const skin of imageSkins) {
-      expect(skin.petManifest, `missing petManifest for ${skin.id}`).toBeDefined();
-      expect(skinHasPetAtlas(skin.id)).toBe(true);
-      const manifestRel = skin.petManifest!.replace(/^\.\//, '');
-      const manifestPath = path.join(publicDir, manifestRel);
-      expect(fs.existsSync(manifestPath), `missing manifest ${manifestRel}`).toBe(true);
-
-      const raw = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as RawPetManifest;
-      const manifest = normalizePetManifest(raw, skin.petManifest!);
-      expect(manifest).not.toBeNull();
-
-      const sheetRel = manifest!.spritesheetUrl.replace(/^\.\//, '');
-      const sheetPath = path.join(publicDir, sheetRel);
-      expect(fs.existsSync(sheetPath), `missing spritesheet ${sheetRel}`).toBe(true);
-
-      const buf = fs.readFileSync(sheetPath);
-      expect(buf.subarray(12, 16).toString('ascii')).toBe('VP8X');
-      const width = 1 + (buf[24] | (buf[25] << 8) | (buf[26] << 16));
-      const height = 1 + (buf[27] | (buf[28] << 8) | (buf[29] << 16));
-      expect(width).toBe(manifest!.columns * manifest!.cellWidth);
-      expect(height).toBe(manifest!.rows * manifest!.cellHeight);
+describe('companion character catalog', () => {
+  test('only exposes the brand and maps saved sea characters back to it', () => {
+    expect(COMPANION_SKINS).toHaveLength(1);
+    expect(COMPANION_SKINS[0]).toMatchObject({ id: DEFAULT_COMPANION_SKIN, kind: CompanionSkinKind.Brand });
+    expect(skinHasPetAtlas(DEFAULT_COMPANION_SKIN)).toBe(false);
+    for (const id of ['ruanruanxia', 'xingxingxing', 'shaee', 'zhangduoduo', 'jingyiming', 'liuliuyu', 'danpapa', 'qingqingpiao']) {
+      expect(normalizeCompanionSkin(id)).toBe(DEFAULT_COMPANION_SKIN);
+      expect(skinHasPetAtlas(id)).toBe(false);
     }
   });
 });

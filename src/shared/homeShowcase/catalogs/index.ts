@@ -22,6 +22,8 @@ export interface BuiltinShowcaseCatalogEntry {
   examples: HomeShowcaseExample[];
 }
 
+const HomeFilter = { SheetAutomation: 'utility', MiniTools: 'tools' } as const;
+
 export const BUILTIN_SHOWCASE_CATALOGS: Record<BuiltinShowcaseCategoryId, BuiltinShowcaseCatalogEntry> = {
   [HomeShowcaseCategoryId.DeepResearch]: {
     categoryId: HomeShowcaseCategoryId.DeepResearch,
@@ -41,8 +43,8 @@ export const BUILTIN_SHOWCASE_CATALOGS: Record<BuiltinShowcaseCategoryId, Builti
     categoryId: HomeShowcaseCategoryId.DataAnalysis,
     headingKey: 'homeShowcaseHeadingDataAnalysis',
     hintKey: 'homeShowcaseHintDataAnalysis',
-    filters: DATA_FILTERS,
-    examples: DATA_EXAMPLES,
+    filters: DATA_FILTERS.filter(item => item.id === HomeFilter.SheetAutomation),
+    examples: DATA_EXAMPLES.filter(item => item.filterTag === HomeFilter.SheetAutomation),
   },
   [HomeShowcaseCategoryId.DocWriting]: {
     categoryId: HomeShowcaseCategoryId.DocWriting,
@@ -55,8 +57,8 @@ export const BUILTIN_SHOWCASE_CATALOGS: Record<BuiltinShowcaseCategoryId, Builti
     categoryId: HomeShowcaseCategoryId.Website,
     headingKey: 'homeShowcaseHeadingWebsite',
     hintKey: 'homeShowcaseHintWebsite',
-    filters: WEBSITE_FILTERS,
-    examples: WEBSITE_EXAMPLES,
+    filters: WEBSITE_FILTERS.filter(item => item.id === HomeFilter.MiniTools),
+    examples: WEBSITE_EXAMPLES.filter(item => item.filterTag === HomeFilter.MiniTools),
   },
 };
 
@@ -86,10 +88,10 @@ const RECOMMENDED_EXAMPLE_IDS: readonly string[] = [
   'ppt-tpl-warm-editorial',
   'doc-meeting-minutes',
   'doc-contract-review',
-  'web-family-trip',
+  'web-life-calculator',
   'web-interactive-explainer',
-  'research-appliance-buy',
-  'data-personal-bill',
+  'data-multi-merge',
+  'data-image-to-excel',
 ];
 
 export function getRecommendedShowcaseExamples(): HomeShowcaseExample[] {
@@ -108,8 +110,7 @@ export function getAllBuiltinShowcaseExamples(): HomeShowcaseExample[] {
   return [
     ...PPT_TEMPLATE_EXAMPLES,
     ...DOC_EXAMPLES,
-    ...DATA_EXAMPLES,
-    ...RESEARCH_EXAMPLES,
-    ...WEBSITE_EXAMPLES,
+    ...getBuiltinShowcaseExamples(HomeShowcaseCategoryId.DataAnalysis),
+    ...getBuiltinShowcaseExamples(HomeShowcaseCategoryId.Website),
   ];
 }

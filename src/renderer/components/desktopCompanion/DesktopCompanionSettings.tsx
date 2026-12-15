@@ -1,4 +1,4 @@
-import { CheckIcon, ChevronRightIcon } from '@heroicons/react/20/solid';
+import { ChevronRightIcon } from '@heroicons/react/20/solid';
 import { AdjustmentsHorizontalIcon } from '@heroicons/react/24/outline';
 import { type ReactNode, useState } from 'react';
 
@@ -7,7 +7,6 @@ import {
   CompanionPermission,
   type DesktopCompanionPreferences,
 } from '../../../shared/desktopCompanion/constants';
-import { COMPANION_SKINS, type CompanionSkin, CompanionSkinKind } from '../../../shared/desktopCompanion/skins';
 import { i18nService } from '../../services/i18n';
 import { SETTINGS_DESCRIPTION_TEXT, SETTINGS_ITEM_TITLE_TEXT } from '../settings/settingsTypography';
 import LobsterMark from './mascot/LobsterMark';
@@ -15,11 +14,6 @@ import SelectionToolbarSettings from './SelectionToolbarSettings';
 import { useDesktopCompanionState } from './useDesktopCompanionState';
 
 type ToggleKey = 'enabled' | 'selectionToolbar' | 'contextHints';
-
-function SkinPreview({ skin }: { skin: CompanionSkin }) {
-  if (skin.kind === CompanionSkinKind.Brand || !skin.asset) return <LobsterMark size={32} />;
-  return <img src={skin.asset} alt="" className="h-11 w-11 object-contain" draggable={false} />;
-}
 
 // Same labeled card as the General tab's groups.
 function SettingsGroup({ title, children }: { title: string; children: ReactNode }) {
@@ -99,32 +93,11 @@ export default function DesktopCompanionSettings() {
     <div className="space-y-8">
       <SettingsGroup title={t('desktopCompanionGroupDisplay')}>
         {toggle('enabled', 'desktopCompanionEnable', 'desktopCompanionEnableDescription')}
-        <div className="px-4 py-3.5">
-          <div className={`${SETTINGS_ITEM_TITLE_TEXT} font-medium text-foreground`}>{t('desktopCompanionSkin')}</div>
-          <p className={`mt-1 ${SETTINGS_DESCRIPTION_TEXT} text-secondary`}>{t('desktopCompanionSkinDescription')}</p>
-          <div className="mt-3 grid grid-cols-3 gap-2" role="radiogroup" aria-label={t('desktopCompanionSkin')}>
-            {COMPANION_SKINS.map(skin => {
-              const selected = preferences?.skin === skin.id;
-              return (
-                <button
-                  type="button"
-                  key={skin.id}
-                  role="radio"
-                  aria-checked={selected}
-                  title={t(skin.nameKey)}
-                  disabled={!state || saving}
-                  onClick={() => { void update({ skin: skin.id }); }}
-                  className={'relative flex min-w-0 items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left text-xs transition-colors disabled:opacity-50 '
-                    + (selected ? 'border-action bg-surface-raised text-foreground' : 'border-border text-secondary hover:bg-surface-raised/60')}
-                >
-                  <span className="grid h-11 w-11 shrink-0 place-items-center">
-                    <SkinPreview skin={skin} />
-                  </span>
-                  <span className="min-w-0 truncate font-medium">{t(skin.nameKey)}</span>
-                  {selected && <CheckIcon className="absolute right-1.5 top-1.5 h-3.5 w-3.5 text-foreground" aria-hidden="true" />}
-                </button>
-              );
-            })}
+        <div className="flex items-center justify-between gap-3 px-4 py-3.5">
+          <span className={`${SETTINGS_ITEM_TITLE_TEXT} font-medium text-foreground`}>{t('desktopCompanionSkin')}</span>
+          <div className="flex items-center gap-2 text-sm text-foreground">
+            <LobsterMark size={44} />
+            {t('desktopCompanionSkinLobster')}
           </div>
         </div>
       </SettingsGroup>

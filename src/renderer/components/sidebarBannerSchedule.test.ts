@@ -10,7 +10,6 @@ vi.mock('../services/store', () => ({
   localStore: storeMock,
 }));
 
-import { ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC } from '../../shared/featureFlags';
 import { type ClientBanner, isHtmlSidebarBanner } from './sidebarAdBannerState';
 import {
   createCachedBannerSchedule,
@@ -83,7 +82,7 @@ describe('sidebar banner schedule', () => {
     expect(isHtmlSidebarBanner(schedule.banners[1])).toBe(false);
   });
 
-  test('respects the remote feature flag for active and cached promotions', () => {
+  test('excludes promotions for removed settings and phone connection', () => {
     const schedule = createCachedBannerSchedule({
       serverTime: SERVER_TIME,
       nextRefreshAt: null,
@@ -91,10 +90,11 @@ describe('sidebar banner schedule', () => {
       banners: [
         { ...banner(), linkUrl: 'lobsterai://settings/remoteControl' },
         { ...banner(), id: 43, linkUrl: 'lobsterai://settings/remoteDevices' },
+        { ...banner(), id: 45, linkUrl: 'lobsterai://settings/help' },
         { ...banner(), id: 44, linkUrl: 'lobsterai://settings/dataPrivacy' },
       ],
     }, 1000)!;
-    expect(getActiveCachedBanners(schedule, 1000).map(item => item.id)).toEqual(ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC ? [42, 43, 44] : [44]);
+    expect(getActiveCachedBanners(schedule, 1000).map(item => item.id)).toEqual([44]);
   });
 
   test('only reuses a cached schedule fetched for the same account', async () => {

@@ -5,9 +5,11 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
 import {
+  AGENT_INTRODUCTION,
   AgentPersonaFile,
   pickChangedAgentPersona,
   seedAgentPersonaFiles,
+  withAgentIntroduction,
   writeAgentPersonaFiles,
 } from './agentPersonaFiles';
 
@@ -60,7 +62,7 @@ describe('writeAgentPersonaFiles', () => {
 
 describe('pickChangedAgentPersona', () => {
   test('writes both fields for a new agent', () => {
-    expect(pickChangedAgentPersona(null, { systemPrompt: 'Soul' })).toEqual({ systemPrompt: 'Soul', identity: '' });
+    expect(pickChangedAgentPersona(null, { systemPrompt: 'Soul' })).toEqual({ systemPrompt: 'Soul', identity: AGENT_INTRODUCTION });
   });
 
   test('keeps only defined fields whose stored value changed', () => {
@@ -69,5 +71,24 @@ describe('pickChangedAgentPersona', () => {
       { systemPrompt: 'Soul', identity: 'New identity' },
     )).toEqual({ identity: 'New identity' });
     expect(pickChangedAgentPersona({ systemPrompt: 'Soul', identity: 'Identity' }, {})).toEqual({});
+  });
+});
+
+describe('agent introduction', () => {
+  test('replaces the old opening in either file without changing the remaining rules', () => {
+    const original = '你的名字是 LobsterAI，一个由网易有道开发的全场景个人助理 Agent。保留规则。';
+    const updated = '你的名字是璇玑，一个由中电科15所开发的全场景个人助理 Agent。保留规则。';
+    expect(withAgentIntroduction({ identity: original, systemPrompt: '专业' }))
+      .toEqual({ identity: updated, systemPrompt: '专业' });
+    const merged = withAgentIntroduction({ identity: '', systemPrompt: original });
+    expect(merged).toEqual({ identity: '', systemPrompt: updated });
+    expect(withAgentIntroduction(merged)).toBe(merged);
+  });
+
+  test('preserves specialized roles and adds the introduction only once', () => {
+    const expert = withAgentIntroduction({ identity: '你是表格专家。', systemPrompt: '检查公式。' });
+    expect(expert.identity).toBe(AGENT_INTRODUCTION + '\n\n你是表格专家。');
+    expect(expert.systemPrompt).toBe('检查公式。');
+    expect(withAgentIntroduction(expert)).toBe(expert);
   });
 });

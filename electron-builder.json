@@ -92,6 +92,11 @@
       "to": "licenses/LobsterAI-LICENSE.txt"
     },
     {
+      "from": "SKILLs",
+      "to": "licenses/expert-skills",
+      "filter": ["playwright/LICENSE.txt", "playwright/NOTICE.txt", "canvas-design/LICENSE.txt", "create-plan/LICENSE.txt"]
+    },
+    {
       "from": "resources/word-licenses",
       "to": "licenses/word",
       "filter": ["NOTICE.txt", "manifest.json"]
@@ -227,7 +232,8 @@
         "from": "resources/computer-use",
         "to": "computer-use",
         "filter": [
-          "*.zip"
+          "*.zip",
+          "!*-win-x64*.zip"
         ]
       },
       {
@@ -289,6 +295,11 @@
           "!**/test/**",
           "!**/__tests__/**"
         ]
+      },
+      {
+        "from": "resources/computer-use",
+        "to": "computer-use",
+        "filter": ["computer-use-skill-win-x64.zip", "lobsterai-computer-use-runtime-win-x64-1.0.7.zip"]
       },
       {
         "from": "resources/python-win",

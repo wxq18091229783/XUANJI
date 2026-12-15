@@ -350,11 +350,13 @@ export const getDefaultProviders = (): ProvidersConfig => {
   ) as ProvidersConfig;
 };
 
-export const getDefaultActiveProvider = (language: 'zh' | 'en' = i18nService.getLanguage()): ProviderType => {
-  const providers = (defaultConfig.providers ?? {}) as ProvidersConfig;
+export const getDefaultActiveProvider = (
+  language: 'zh' | 'en' = i18nService.getLanguage(),
+  providers: ProvidersConfig = defaultConfig.providers ?? {},
+): ProviderType => {
   const orderedKeys = [...getVisibleProviders(language), ...CUSTOM_PROVIDER_KEYS] as ProviderType[];
   const firstEnabledProvider = orderedKeys.find(providerKey => providers[providerKey]?.enabled);
-  return firstEnabledProvider ?? orderedKeys[0] ?? providerKeys[0];
+  return firstEnabledProvider ?? orderedKeys.find(key => providers[key]) ?? orderedKeys[0];
 };
 
 export const buildOpenAICompatibleChatCompletionsUrl = (baseUrl: string, provider: string): string => {

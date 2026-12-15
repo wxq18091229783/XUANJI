@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest';
 
-import { ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC } from '../../../shared/featureFlags';
 import {
   filterVisibleSettingsTabs,
   normalizeSettingsTab,
@@ -25,14 +24,12 @@ describe('settings tab normalization', () => {
       SettingsTabId.Shortcuts,
       SettingsTabId.Model,
       SettingsTabId.CoworkMemory,
-      ...(ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC ? [SettingsTabId.RemoteDevices] : []),
       SettingsTabId.BrowserWebAccess,
       SettingsTabId.Im,
       SettingsTabId.Email,
       SettingsTabId.Plugins,
       SettingsTabId.DataPrivacy,
       SettingsTabId.Experimental,
-      SettingsTabId.Help,
       SettingsTabId.About,
     ];
     for (const tab of activeTabs) {
@@ -41,9 +38,8 @@ describe('settings tab normalization', () => {
   });
 
   test('normalizeSettingsTab redirects undefined and retired tabs to general', () => {
-    expect(normalizeSettingsTab(SettingsTabId.RemoteDevices)).toBe(
-      ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC ? SettingsTabId.RemoteDevices : SettingsTabId.General,
-    );
+    expect(normalizeSettingsTab(SettingsTabId.RemoteDevices)).toBe(SettingsTabId.General);
+    expect(normalizeSettingsTab(SettingsTabId.Help)).toBe(SettingsTabId.General);
     expect(normalizeSettingsTab(undefined)).toBe(SettingsTabId.General);
     expect(normalizeSettingsTab(SettingsTabId.CoworkAgentEngine)).toBe(SettingsTabId.General);
     expect(normalizeSettingsTab(SettingsTabId.CoworkDreaming)).toBe(SettingsTabId.General);
@@ -71,28 +67,13 @@ describe('settings sidebar tab order', () => {
       SettingsTabId.Appearance,
       SettingsTabId.DesktopCompanion,
       SettingsTabId.Model,
-      ...(ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC ? [SettingsTabId.RemoteDevices] : []),
       SettingsTabId.BrowserWebAccess,
       SettingsTabId.CoworkMemory,
       SettingsTabId.Email,
       SettingsTabId.Plugins,
       SettingsTabId.Experimental,
       SettingsTabId.Shortcuts,
-      SettingsTabId.Help,
       SettingsTabId.About,
     ]);
-  });
-
-  test('shows remote devices tab unless hidden by enterprise ui', () => {
-    const enabledTabs = filterVisibleSettingsTabs(tabsByKey);
-    expect(enabledTabs.map((tab) => tab.key)).toContain(SettingsTabId.RemoteDevices);
-    expect(enabledTabs.findIndex((tab) => tab.key === SettingsTabId.RemoteDevices))
-      .toBe(enabledTabs.findIndex((tab) => tab.key === SettingsTabId.Im) + 1);
-
-    const hiddenByEnterprise = filterVisibleSettingsTabs(
-      tabsByKey,
-      { 'settings.remoteDevices': 'hide' },
-    );
-    expect(hiddenByEnterprise.map((tab) => tab.key)).not.toContain(SettingsTabId.RemoteDevices);
   });
 });

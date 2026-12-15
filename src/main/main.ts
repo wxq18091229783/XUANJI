@@ -425,7 +425,7 @@ import {
 import { prepareMessageEdit, type PrepareMessageEditDeps } from './libs/agentEngine/prepareMessageEdit';
 import { getRetryableUserMessage } from './libs/agentEngine/prepareUnsentRetry';
 import { CoworkRuntimeDiagnosticEvent } from './libs/agentEngine/types';
-import { pickChangedAgentPersona, seedAgentPersonaFiles, writeAgentPersonaFiles } from './libs/agentPersonaFiles';
+import { AgentPersonaFile, pickChangedAgentPersona, writeAgentPersonaFiles } from './libs/agentPersonaFiles';
 import { createDshSettingsWriteLease } from './libs/agentSettingsConversation/runtime';
 import { assertAgentSettingsLocalWriteAllowed } from './libs/agentSettingsConversation/runtime';
 import {
@@ -462,6 +462,7 @@ import {
 import type { BrowserAnnotationAssetIdentity, SaveBrowserAnnotationAssetInput } from './libs/browserAnnotationAssetStore';
 import { BrowserAnnotationAssetStore } from './libs/browserAnnotationAssetStore';
 import { migrateBrowserDisplayMode } from './libs/browserDisplayModeMigration';
+import bundledExperts from './libs/bundledExperts.json';
 import { getResourceAnalyticsSalt } from './libs/capabilityUsage';
 import {
   clearServerModelMetadata,
@@ -691,7 +692,8 @@ import {
 } from './libs/openclawLocalSessionResolver';
 import { OPENCLAW_LOOPBACK_STATE_FILE, OpenClawLoopbackService, OpenClawLoopbackState } from './libs/openclawLoopbackState';
 import {
-  ensureDefaultIdentity,
+  ensureAgentIntroduction,
+  initializeAgentIntroductions,
   readBootstrapFile,
   writeBootstrapFile,
 } from './libs/openclawMemoryFile';
@@ -3052,9 +3054,9 @@ const bootstrapOpenClawEngine = async (
     if (!remoteCredentialsAllowed) throw new Error('Account transition in progress');
     const bootstrap = getDshBootstrap();
     try {
-      ensureDefaultIdentity(bootstrap.memoryService.getAgentWorkspaceDir(AgentId.Main));
+      initializeAgentIntroductions(getAgentManager().listAgents(), id => bootstrap.memoryService.getAgentWorkspaceDir(id));
     } catch (err) {
-      console.warn("[DSH] ensureDefaultIdentity failed (non-fatal):", err);
+      console.warn("[DSH] initializeAgentIntroductions failed (non-fatal):", err);
     }
     await startAskUserServer().catch((err: unknown) => {
       console.error("[DSH] AskUser server startup failed (non-fatal):", err);
@@ -3158,6 +3160,7 @@ const getExpertStore = (): ExpertStore => {
   if (!expertStore) {
     expertStore = new ExpertStore({
       getEndpoint: getExpertStoreUrl,
+      bundledCatalog: bundledExperts,
       cacheDirectory: path.join(app.getPath('userData'), 'expert-store'),
       onRemoteAvatarKeysChanged: () => remoteBridge?.agentCatalogChanged(),
       onLoad: fields => { void getMainLogReporter().report({ action: LogReporterAction.ExpertJourney,
@@ -13473,9 +13476,9 @@ if (!gotTheLock) {
       const workspace = resolveExistingAgentWorkspacePath(options?.agentId);
       const agentId = options?.agentId?.trim() || AgentId.Main;
       const agent = agentId === AgentId.Main ? null : getAgentManager().getAgent(agentId);
-      if (agent) {
-        // Settings can open before config sync has seeded a new or disabled agent's workspace.
-        seedAgentPersonaFiles(workspace, agent);
+      // Settings may open before the engine starts.
+      if (filename === AgentPersonaFile.Identity || filename === AgentPersonaFile.Soul) {
+        ensureAgentIntroduction(workspace, agent ?? undefined);
       }
       const content = readBootstrapFile(workspace, filename);
       return { success: true, content };

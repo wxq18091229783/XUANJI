@@ -95,8 +95,8 @@ const ChatLoginExperienceModal: React.FC<ChatLoginExperienceModalProps> = ({
                   <img
                     src="logo.png"
                     alt=""
-                    width={28}
-                    height={28}
+                    width={34}
+                    height={34}
                     className="shrink-0 select-none rounded-lg"
                     draggable={false}
                   />

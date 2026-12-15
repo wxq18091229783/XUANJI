@@ -2,13 +2,15 @@ import { describe, expect, test } from 'vitest';
 
 import {
   BUILTIN_SHOWCASE_CATALOGS,
+  getAllBuiltinShowcaseExamples,
   getBuiltinShowcaseExamples,
+  getRecommendedShowcaseExamples,
 } from './catalogs';
-import { HomeShowcaseCategoryId } from './constants';
+import { HOME_SHOWCASE_EXPLORE_TAB_ORDER, HOME_SHOWCASE_PRIMARY_ORDER, HomeShowcaseCategoryId } from './constants';
 import { homeShowcaseTranslations } from './copy';
 
 describe('homeShowcase catalogs and translations', () => {
-  test('provides 8 unique bilingual remixable examples for each built-in vertical', () => {
+  test('provides unique bilingual remixable examples for each built-in vertical', () => {
     const categories = [
       HomeShowcaseCategoryId.DeepResearch,
       HomeShowcaseCategoryId.Pptx,
@@ -20,7 +22,7 @@ describe('homeShowcase catalogs and translations', () => {
     const allIds = new Set<string>();
     for (const categoryId of categories) {
       const entry = BUILTIN_SHOWCASE_CATALOGS[categoryId];
-      expect(entry.examples).toHaveLength(8);
+      expect(entry.examples.length).toBeGreaterThan(0);
       const validFilterIds = new Set(entry.filters.map(f => f.id));
 
       for (const example of entry.examples) {
@@ -34,6 +36,24 @@ describe('homeShowcase catalogs and translations', () => {
         expect(example.demoPrompt.en.trim()).not.toBe('');
         expect(example.customPromptTemplate.zh).toContain('{{input}}');
         expect(example.customPromptTemplate.en).toContain('{{input}}');
+      }
+    }
+  });
+
+  test('keeps the same curated examples across the homepage, recommendations and browse-all', () => {
+    expect(HOME_SHOWCASE_PRIMARY_ORDER).toContain(HomeShowcaseCategoryId.ImageCreation);
+    expect(HOME_SHOWCASE_PRIMARY_ORDER).not.toContain(HomeShowcaseCategoryId.DeepResearch);
+    expect(HOME_SHOWCASE_EXPLORE_TAB_ORDER).not.toContain(HomeShowcaseCategoryId.DeepResearch);
+    const data = BUILTIN_SHOWCASE_CATALOGS[HomeShowcaseCategoryId.DataAnalysis];
+    const web = BUILTIN_SHOWCASE_CATALOGS[HomeShowcaseCategoryId.Website];
+    expect(data.filters.map(item => item.label.zh)).toEqual(['表格效率']);
+    expect(web.filters.map(item => item.label.zh)).toEqual(['实用小工具']);
+    expect(data.examples).toHaveLength(2);
+    expect(web.examples).toHaveLength(2);
+    for (const examples of [getRecommendedShowcaseExamples(), getAllBuiltinShowcaseExamples()]) {
+      expect(examples.some(item => item.categoryId === HomeShowcaseCategoryId.DeepResearch)).toBe(false);
+      for (const entry of [data, web]) {
+        expect(examples.filter(item => item.categoryId === entry.categoryId)).toEqual(entry.examples);
       }
     }
   });

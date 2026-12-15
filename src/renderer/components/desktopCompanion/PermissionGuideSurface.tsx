@@ -109,7 +109,7 @@ function PermissionGuide({ info, onClose }: { info: CompanionPermissionGuideInfo
       >
         {info.appIcon
           ? <img className="permission-guide-app-icon" src={info.appIcon} alt="" draggable={false} />
-          : <LobsterMark size={36} />}
+          : <LobsterMark size={42} />}
         <span className="permission-guide-app-name">{info.appName}</span>
         <span className="permission-guide-app-hint">{t('desktopCompanionPermissionGuideDrag')}</span>
       </div>

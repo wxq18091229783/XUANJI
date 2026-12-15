@@ -46,10 +46,6 @@ function main() {
   const magick = ensureImageMagick();
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tray-icons-'));
 
-  const win16 = path.join(tmpDir, 'tray-16.png');
-  const win32 = path.join(tmpDir, 'tray-32.png');
-  const win48 = path.join(tmpDir, 'tray-48.png');
-
   const linuxPng = path.join(outputDir, 'tray-icon.png');
   const winIco = path.join(outputDir, 'tray-icon.ico');
   const macTemplate = path.join(outputDir, 'trayIconTemplate.png');
@@ -61,10 +57,18 @@ function main() {
 
   run(magick, [inputPath, '-resize', '48x48', linuxPng]);
 
-  run(magick, [inputPath, '-resize', '16x16', win16]);
-  run(magick, [inputPath, '-resize', '32x32', win32]);
-  run(magick, [inputPath, '-resize', '48x48', win48]);
-  run(magick, [win16, win32, win48, winIco]);
+  // Windows shares this ICO between the taskbar and tray. Trim the transparent
+  // margin for 1.14x linear scale (~30% more painted area) inside each frame.
+  const cropPercent = 100 / 1.14;
+  const winFrames = [16, 24, 32, 48, 64, 128, 256].map(size => {
+    const frame = path.join(tmpDir, `tray-${size}.png`);
+    run(magick, [
+      inputPath, '-gravity', 'center', '-crop', `${cropPercent}%x${cropPercent}%+0+0`, '+repage',
+      '-resize', `${size}x${size}`, '-define', 'png:color-type=6', frame,
+    ]);
+    return frame;
+  });
+  run(magick, [...winFrames, winIco]);
 
   // macOS template images: convert the white lobster to opaque pixels while
   // forcing the red background fully transparent, then center the glyph with

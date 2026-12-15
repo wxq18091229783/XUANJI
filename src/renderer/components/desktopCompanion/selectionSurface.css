@@ -151,7 +151,7 @@
 }
 .sel-head button, .sel-head select, .sel-head label { -webkit-app-region: no-drag; }
 .sel-head-icon { width: 16px; height: 16px; margin-right: 7px; flex-shrink: 0; color: var(--s-ink-2); stroke-width: 1.7; }
-.sel-head-brand { display: inline-flex; width: 20px; height: 20px; margin-right: 7px; flex-shrink: 0; opacity: 0.9; }
+.sel-head-brand { display: inline-flex; width: 24px; height: 24px; margin-right: 7px; flex-shrink: 0; opacity: 0.9; }
 .sel-head-title { color: var(--s-ink); font-size: 13px; font-weight: 600; white-space: nowrap; }
 .sel-head-fill { flex: 1; }
 .sel-icon {
