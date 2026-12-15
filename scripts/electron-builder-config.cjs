@@ -130,7 +130,7 @@ config.dmg = {
 
 config.nsis = {
   ...(config.nsis || {}),
-  artifactName: `Xuanji-Setup-\${arch}-\${version}-${keyfrom}${silentOnDoubleClick ? '-silent' : ''}.\${ext}`,
+  artifactName: `Xuanji-Setup-\${arch}-\${version}${silentOnDoubleClick ? '-silent' : ''}.\${ext}`,
 };
 
 if (isWebInstallerEnabled()) {

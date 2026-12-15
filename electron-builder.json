@@ -2,7 +2,9 @@
   "appId": "com.xuanji.desktop",
   "productName": "璇玑",
   "executableName": "Xuanji",
-  "extraMetadata": { "name": "xuanji", "productName": "璇玑" },
+  "extraMetadata": { "name": "xuanji", "productName": "璇玑", "author": { "name": "璇玑" } },
+  "copyright": "璇玑 · XUANJI",
+  "publish": null,
   "directories": {
     "output": "release"
   },
