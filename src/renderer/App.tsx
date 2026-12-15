@@ -18,7 +18,6 @@ import {
 } from '../shared/library/constants';
 import type { LibrarySessionRef } from '../shared/library/types';
 import { isCliConnectorId } from '../shared/mcp/cliConnector';
-import { OwnershipBatchScope } from '../shared/ownership/constants';
 import { ProviderName, ProviderRegistry } from '../shared/providers';
 import { CoreSkillId } from '../shared/skills/constants';
 import { DEFAULT_SIDEBAR_TASK_FILTER, type SidebarTaskFilter } from './components/agentSidebar/taskFilter';
@@ -97,7 +96,7 @@ import { installOfficeAgentBridges } from './services/office/officeFormats';
 import { reportOnboardingAction } from './services/onboardingAnalytics';
 import { resolveOpenWithAttachments } from './services/openWith';
 import { ownershipService } from './services/ownership';
-import { LegacyBatchModalMode, ownershipBatchService } from './services/ownershipBatch';
+import { LegacyBatchModalMode, ownershipBatchService, resolveDefaultBatchScope } from './services/ownershipBatch';
 import { remoteSettingsService } from './services/remoteSettings';
 import { scheduledTaskService } from './services/scheduledTask';
 import { getMouseButtonHistoryDirection, sessionNavigationService } from './services/sessionNavigation';
@@ -1756,9 +1755,11 @@ const App: React.FC = () => {
     if (autoPromptedLegacyKeyRef.current === promptKey) return;
     if (ownershipService.getSnapshot() || ownershipBatchService.getPanelSnapshot()) return;
     autoPromptedLegacyKeyRef.current = promptKey;
+    const initialSelection = resolveDefaultBatchScope(summary);
     void ownershipBatchService.openBatch({
       mode: LegacyBatchModalMode.AutoPrompt,
-      scope: OwnershipBatchScope.AllLegacy,
+      scope: initialSelection.scope,
+      customizing: initialSelection.customizing,
     });
   }, [
     privacyAgreed,

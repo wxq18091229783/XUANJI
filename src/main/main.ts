@@ -497,9 +497,15 @@ import {
   refreshCopilotTokenNow,
   setCopilotTokenState,
 } from './libs/copilotTokenManager';
+import {
+  enableLocalOnlyOwnedAgentsForCloudSync,
+  ensureNewSessionAgentCloudSync,
+} from './libs/cowork/agentCloudSyncOptIn';
+import { ensureContinuedSessionCloudSync } from './libs/cowork/continueCloudSyncOptIn';
 import { reserveCoworkInput } from './libs/cowork/coworkSubmissionService';
 import { historyRecoveryToken } from './libs/cowork/historyRecovery';
 import { legacyContinuationToken } from './libs/cowork/legacySessionContinuation';
+import { CoworkTurnErrorFallbackTracker } from './libs/cowork/turnErrorFallback';
 import { CoworkImageOriginalStore } from './libs/coworkImageOriginalStore';
 import { normalizeCoworkSystemPrompt, requestsNoTodoUpdates } from './libs/coworkSystemPrompt';
 import {
@@ -2395,6 +2401,7 @@ let storeInitPromise: Promise<SqliteStore> | null = null;
 let cachedSubscriptionStatus: string = AuthSubscriptionStatus.Free;
 let cachedMediaGenerationEntitled = false;
 let coworkRuntimeForwarderBound = false;
+const coworkTurnErrorFallback = new CoworkTurnErrorFallbackTracker();
 let preventSleepBlockerId: number | null = null;
 let remoteSessionCommands: SessionCommandService | null = null;
 let remoteSettingsController: RemoteSettingsController | null = null;
@@ -2608,6 +2615,7 @@ const getDshBootstrap = (): DshBootstrap => {
         updateMessageContent: (sessionId, messageId, content, metadata) => {
           storeInstance.updateMessage(sessionId, messageId, { content, ...(metadata ? { metadata } : {}) });
         },
+        finalizeStreamingMessages: storeInstance.finalizeStreamingMessages.bind(storeInstance),
         deleteMessage: (sessionId, messageId) => storeInstance.deleteMessage(sessionId, messageId),
         updateSession: (sessionId, updates) => {
           storeInstance.updateSession(sessionId, updates);
@@ -3865,13 +3873,14 @@ const bindCoworkRuntimeForwarder = (): void => {
   });
 
   runtime.on('error', (sessionId: string, error: string) => {
+    coworkTurnErrorFallback.recordRuntimeError(sessionId);
     mediaSelectionBySession.delete(sessionId);
     mediaTurnAccountScopeBySession.delete(sessionId);
     skinRuntimeController?.handleRuntimeError(sessionId);
     clearSessionMediaReferences(sessionId);
     // A failed turn may still have consumed credits before it stopped.
     settleCoworkTurnUsage(sessionId, { runIds: runtime.getTurnRunIds(sessionId) });
-    // Mark session as error in store so the .catch() fallback can detect duplicates.
+    // Persist the error status so reloads and recovery reflect the failed turn.
     try {
       getCoworkStore().updateSession(sessionId, { status: 'error' });
     } catch {
@@ -5824,6 +5833,31 @@ if (!gotTheLock) {
   let remoteLocalGc: RemoteLocalGc | null = null;
   let ownershipAssociations: OwnershipAssociationService | null = null;
   let ownershipBatchAssociations: OwnershipBatchAssociationService | null = null;
+  let isOwnershipClaimSupportedSync: () => boolean = () => true;
+  const notifyAgentCloudSyncCommitted = (): void => {
+    remoteBridge?.notifyAssociationChanged([]);
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
+        window.webContents.send(OwnershipIpc.Changed);
+      }
+    }
+  };
+  const buildAgentCloudSyncOptInDeps = () => ({
+    store: getCoworkStore(),
+    gate: ownershipOperationGate,
+    isBusy: (resources: { sessionIds: string[] }) =>
+      resources.sessionIds.some(id => getCoworkEngineRouter().isSessionActive(id))
+      || getCoworkEngineRouter().listPendingPermissions().some(item => item.sessionId === SESSION_AGNOSTIC_PERMISSION_SESSION_ID),
+    waitingApprovalSessionIds: () => new Set(
+      getCoworkEngineRouter()
+        .listPendingPermissions()
+        .map(item => item.sessionId)
+        .filter(id => id !== SESSION_AGNOSTIC_PERMISSION_SESSION_ID),
+    ),
+    isEnterpriseScope: () => Boolean(getPersistedEnterpriseAccountContext(getStore())),
+    isOwnershipClaimSupported: () => isOwnershipClaimSupportedSync(),
+    onCommitted: () => notifyAgentCloudSyncCommitted(),
+  });
   const ownershipBootId = crypto.randomUUID();
   let ownershipAccountEpoch = 0;
   let authAccountGeneration = 0;
@@ -6265,7 +6299,7 @@ if (!gotTheLock) {
         }
       }
       if (cleanupFailed) throw new Error('Session runtime cleanup is pending');
-    }, getCurrentRemoteOwner, () => getRemoteAccountEpoch());
+    }, getCurrentRemoteOwner, () => getRemoteAccountEpoch(), id => remoteSessionCommands?.reconcileSession(id) ?? Promise.resolve(false));
     return sessionDeletionService;
   };
 
@@ -6372,9 +6406,16 @@ if (!gotTheLock) {
     canRetry: () => Boolean(getCurrentRemoteOwner()) && (readRemoteState().enabled
       || (remoteInitializationIntent?.key === remoteIntentKey() && remoteInitializationIntent.revoke)),
     changed: () => remoteSettingsController?.notify(),
-    report: (failure, attempt) => {
-      const fields = { event: 'desktop.remote_initialization', result: failure ? 'failed' : 'success',
-        failure: failure ?? undefined, retryAttempt: attempt };
+    report: (failure, attempt, diagnostic) => {
+      const fields = {
+        event: 'desktop.remote_initialization',
+        result: failure ? 'failed' : 'success',
+        failure: failure ?? undefined,
+        retryAttempt: attempt,
+        ...(diagnostic?.stage ? { stage: diagnostic.stage } : {}),
+        ...(diagnostic?.errorType ? { errorType: diagnostic.errorType } : {}),
+        ...(diagnostic?.errorCode ? { errorCode: diagnostic.errorCode } : {}),
+      };
       remoteLogMessage(failure ? 'warn' : 'info', '[RemoteInitialization]', fields);
       if (failure) console.warn('[RemoteInitialization] Local initialization failed', fields);
       else console.info('[RemoteInitialization] Original credentials readable; bridge initialized', fields);
@@ -6462,7 +6503,15 @@ if (!gotTheLock) {
       disableRemoteBeforeInitialization(getCoworkStore().remote, owner, getServerApiBaseUrl());
       unsavedRemoteDisableKey = null;
       if (refreshRemoteIntent()) startRemoteForCurrentAccount();
-    }, controller: () => remoteSettingsController, bridge: initializeRemoteBridge, hasBridge: () => Boolean(remoteBridge), retryAccount: () => mobileAccountFence.retry() });
+    },
+    controller: () => remoteSettingsController,
+    bridge: initializeRemoteBridge,
+    hasBridge: () => Boolean(remoteBridge),
+    retryAccount: () => mobileAccountFence.retry(),
+    onCloudSyncEnabled: owner => {
+      enableLocalOnlyOwnedAgentsForCloudSync(buildAgentCloudSyncOptInDeps(), owner);
+    },
+  });
   const initializeSessionExecutionCore = (): void => {
     // Store-backed services and listeners must wait for initApp's database initialization.
     getCoworkStore().remoteCreationOwner = getCurrentRemoteOwner;
@@ -6545,6 +6594,7 @@ if (!gotTheLock) {
         );
       },
     });
+    isOwnershipClaimSupportedSync = () => ownershipClaimProbe.isSupportedSync();
     ownershipBatchAssociations = new OwnershipBatchAssociationService({
       store: getCoworkStore(),
       kv: getStore(),
@@ -6644,6 +6694,7 @@ if (!gotTheLock) {
         if (bootstrap) {
           bootstrap.scheduler.stop();
           bootstrap.runtimeAdapter.stopAllSessions();
+          await bootstrap.runtimeAdapter.waitForPendingStops(1_500).catch((): void => undefined);
           await bootstrapEngineFlight.getInFlight()?.catch((): void => undefined);
           await bootstrap.hostManager.stop();
           bootstrap.hostManager.clearAccountReplayState();
@@ -11541,7 +11592,8 @@ if (!gotTheLock) {
           `Elapsed ${Date.now() - ipcStartedAtMs}ms.`,
         );
         assertRemoteExecutionPermit();
-        const submission = reservation.prepare(getCurrentRemoteOwner, options.submissionId ? desktopRequestId(options.submissionId) : undefined, runtime.supportsRemoteTurns());
+        const submission = reservation.prepare(getCurrentRemoteOwner, options.submissionId ? desktopRequestId(options.submissionId) : undefined, runtime.supportsLocalTurnEvidence());
+        const errorEpochBeforeStart = coworkTurnErrorFallback.captureEpoch(session.id);
         const completion = runtime
           .startSession(session.id, prompt, {
             submissionOwner: submissionOwner(requestAccountScope),
@@ -11571,17 +11623,21 @@ if (!gotTheLock) {
         void completion.catch(error => {
             console.error('[Cowork] session error:', error);
             try {
-              if (!canViewCoworkSession(session.id)) return;
-              const existing = coworkStoreInstance.getSession(session.id);
-              if (existing?.status === 'error') return;
-              const errorMessage = error instanceof Error ? error.message : String(error);
-              const windows = BrowserWindow.getAllWindows();
-              windows.forEach(win => {
-                if (win.isDestroyed()) return;
-                win.webContents.send(CoworkIpcChannel.StreamError, {
-                  sessionId: session.id,
-                  error: errorMessage,
-                });
+              coworkTurnErrorFallback.emitFallback(session.id, errorEpochBeforeStart, error, {
+                canViewSession: canViewCoworkSession,
+                getSessionStatus: id => coworkStoreInstance.getSession(id, 0)?.status,
+                updateSessionStatus: (id, status) => { coworkStoreInstance.updateSession(id, { status }); },
+                isSessionActive: id => runtime.isSessionActive(id),
+                sendStreamError: (id, errorMessage) => {
+                  const windows = BrowserWindow.getAllWindows();
+                  windows.forEach(win => {
+                    if (win.isDestroyed()) return;
+                    win.webContents.send(CoworkIpcChannel.StreamError, {
+                      sessionId: id,
+                      error: errorMessage,
+                    });
+                  });
+                },
               });
             } catch (handlerError) {
               console.error(
@@ -11731,6 +11787,35 @@ if (!gotTheLock) {
         assertRemoteExecutionPermit();
         coworkStoreInstance.remote.assertActor(options.sessionId, execution?.owner ?? null);
         if (execution?.owner && !sameOwner(execution.owner, getCurrentRemoteOwner())) throw new Error('Account changed');
+        if (!execution?.commandId) {
+          ensureContinuedSessionCloudSync(
+            {
+              store: coworkStoreInstance,
+              onCommitted: (committedSessionIds, committedAgentIds) => {
+                if (committedAgentIds.length > 0) {
+                  execution?.refreshAgentVersions?.(committedAgentIds);
+                }
+                if (committedSessionIds.length > 0 || committedAgentIds.length > 0) {
+                  remoteBridge?.notifyAssociationChanged(committedSessionIds);
+                  if (committedSessionIds.length > 0) {
+                    libraryIndexService?.notifySessionProjectionChanges({
+                      changedSessionIds: committedSessionIds,
+                      deletedSessionIds: [],
+                      affectedArtifactIds: [],
+                    });
+                  }
+                }
+                for (const window of BrowserWindow.getAllWindows()) {
+                  if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
+                    window.webContents.send(OwnershipIpc.Changed);
+                  }
+                }
+              },
+            },
+            options.sessionId,
+            getCurrentRemoteOwner(),
+          );
+        }
         const reservation = reserveCoworkInput(coworkStoreInstance, options.sessionId, options.prompt);
         localReservation = reservation.localReservation;
         const captureEpoch = getRemoteAccountEpoch();
@@ -11829,7 +11914,7 @@ if (!gotTheLock) {
           if ([...pendingMediaTasks.values()].some(task => task.sessionId === options.sessionId)) {
             throw new Error(t('coworkEditBusy'));
           }
-          const submission = reservation.prepare(getCurrentRemoteOwner, undefined, runtime.supportsRemoteTurns());
+          const submission = reservation.prepare(getCurrentRemoteOwner, undefined, runtime.supportsLocalTurnEvidence());
           await runtime.editMessage(options.editRequest, {
             ...submission.options,
             submissionOwner: submissionOwner(requestAccountScope),
@@ -11863,7 +11948,8 @@ if (!gotTheLock) {
           getRetryableUserMessage(coworkStoreInstance, options.sessionId, options.retryMessageId, submissionOwner(requestAccountScope));
         }
         assertRemoteExecutionPermit();
-        const submission = reservation.prepare(getCurrentRemoteOwner, retryRequestId ?? (options.submissionId ? desktopRequestId(options.submissionId) : undefined), runtime.supportsRemoteTurns());
+        const submission = reservation.prepare(getCurrentRemoteOwner, retryRequestId ?? (options.submissionId ? desktopRequestId(options.submissionId) : undefined), runtime.supportsLocalTurnEvidence());
+        const errorEpochBeforeContinue = coworkTurnErrorFallback.captureEpoch(options.sessionId);
         const completion = runtime
           .continueSession(options.sessionId, options.prompt, {
             submissionOwner: submissionOwner(requestAccountScope),
@@ -11892,17 +11978,21 @@ if (!gotTheLock) {
         void completion.catch(error => {
             console.error('[Cowork] continue error:', error);
             try {
-              if (!canViewCoworkSession(options.sessionId)) return;
-              const existing = getCoworkStore().getSession(options.sessionId);
-              if (existing?.status === 'error') return;
-              const errorMessage = error instanceof Error ? error.message : String(error);
-              const windows = BrowserWindow.getAllWindows();
-              windows.forEach(win => {
-                if (win.isDestroyed()) return;
-                win.webContents.send(CoworkIpcChannel.StreamError, {
-                  sessionId: options.sessionId,
-                  error: errorMessage,
-                });
+              coworkTurnErrorFallback.emitFallback(options.sessionId, errorEpochBeforeContinue, error, {
+                canViewSession: canViewCoworkSession,
+                getSessionStatus: id => getCoworkStore().getSession(id, 0)?.status,
+                updateSessionStatus: (id, status) => { getCoworkStore().updateSession(id, { status }); },
+                isSessionActive: id => runtime.isSessionActive(id),
+                sendStreamError: (id, errorMessage) => {
+                  const windows = BrowserWindow.getAllWindows();
+                  windows.forEach(win => {
+                    if (win.isDestroyed()) return;
+                    win.webContents.send(CoworkIpcChannel.StreamError, {
+                      sessionId: id,
+                      error: errorMessage,
+                    });
+                  });
+                },
               });
             } catch (handlerError) {
               console.error(
@@ -11933,7 +12023,16 @@ if (!gotTheLock) {
       }
     };
 
-  const submitStart = (options: Parameters<typeof startCoworkSession>[0], senderId?: number) => remoteSessionCommands!.submit(options, true, input => startCoworkSession(input, senderId));
+  const submitStart = (options: Parameters<typeof startCoworkSession>[0], senderId?: number) => {
+    if (!currentRemoteExecution()?.commandId && !isAuthGateBlocked()) {
+      ensureNewSessionAgentCloudSync(
+        buildAgentCloudSyncOptInDeps(),
+        options.agentId,
+        getCurrentRemoteOwner(),
+      );
+    }
+    return remoteSessionCommands!.submit(options, true, input => startCoworkSession(input, senderId));
+  };
   const submitContinue = (options: Parameters<typeof continueCoworkSession>[0], senderId?: number) => remoteSessionCommands!.submit(options, false, input => continueCoworkSession(input, senderId));
   ipcMain.handle(CoworkIpcChannel.SessionStart, (event, options) => submitStart(options, event.sender.id));
   ipcMain.handle(CoworkIpcChannel.SessionContinue, (event, options) => submitContinue({ ...options, editRequest: undefined }, event.sender.id));
@@ -17012,6 +17111,30 @@ if (!gotTheLock) {
       getAppMetrics: () => app.getAppMetrics(),
       getDshMemoryStats: () => dshBootstrap?.hostManager.getRuntimeMemoryStats() ?? Promise.resolve(null),
       getDshTreeMemory: readProcessTreeMemory,
+      getMainDiagnostics: () => {
+        const adapterCounts = dshBootstrap?.runtimeAdapter.getDiagnosticCounts() ?? {};
+        let dshStreams = 0;
+        let dshQueuedFrames = 0;
+        try {
+          if (dshBootstrap?.hostManager.isReady()) {
+            const clientCounts = dshBootstrap.hostManager.getClient().getDiagnosticCounts();
+            dshStreams = clientCounts.activeStreams;
+            dshQueuedFrames = clientCounts.queuedFrames;
+          }
+        } catch {
+          // Host client may have closed concurrently.
+        }
+        return {
+          ...adapterCounts,
+          dshStreams,
+          dshQueuedFrames,
+          pendingMediaTasks: pendingMediaTasks.size,
+          windows: BrowserWindow.getAllWindows().length,
+        };
+      },
+      onHighWatermark: () => {
+        dshBootstrap?.hostManager.invalidatePluginModelsCache();
+      },
       getSampleKey: () => getStore().get<string>(LogReporterStoreKey.InstallationUuid) ?? null,
       report: event => getMainLogReporter().report(event),
     });
