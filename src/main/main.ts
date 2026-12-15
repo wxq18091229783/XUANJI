@@ -49,7 +49,7 @@ import {
   WindowIpcChannel,
 } from '../shared/app/constants';
 import { AppSettingsAutoLaunchErrorCode, AppSettingsIpc } from '../shared/appSettings/constants';
-import { type AppUpdateActiveWorkloads, AppUpdateIpc } from '../shared/appUpdate/constants';
+import { type AppUpdateActiveWorkloads, AppUpdateIpc, type AppUpdateRuntimeState, AppUpdateStatus } from '../shared/appUpdate/constants';
 import { ArtifactBrowserPartition, ArtifactPreviewIpc, ArtifactPreviewProtocol } from '../shared/artifactPreview/constants';
 import { ReviewIpc, ReviewScope, type ReviewScopeRequest } from '../shared/artifactPreview/reviewScopes';
 import type { ReviewSourceRequest } from '../shared/artifactPreview/reviewSource';
@@ -281,7 +281,7 @@ import { type ShellGetBrowserAppsInput, ShellIpc, ShellOpenFailureReason } from 
 import { CoreSkillId } from '../shared/skills/constants';
 import { isUrlOnDomain } from '../shared/url/hostname';
 import { AgentManager } from './agentManager';
-import { APP_DISPLAY_NAME, APP_NAME, APP_USER_MODEL_ID, DB_FILENAME } from './appConstants';
+import { APP_DISPLAY_NAME, APP_ID, APP_USER_MODEL_ID, DB_FILENAME } from './appConstants';
 import {
   createLocalFileProtocolResponse,
   getLocalFileProtocolPath,
@@ -437,8 +437,6 @@ import {
 } from './libs/appQuitConfirmation';
 import { focusAppQuitDialog } from './libs/appQuitDialog';
 import { hideAppWindowsForQuit } from './libs/appQuitWindows';
-import { AppUpdateCoordinator, INSTALLATION_UUID_KEY } from './libs/appUpdateCoordinator';
-import { AppUpdateGrayClient, type AppUpdateGraySession } from './libs/appUpdateGrayClient';
 import { attachArtifactBrowserWindowOpenHandler } from './libs/artifactBrowserWindowOpen';
 import { ArtifactFileWatcher } from './libs/artifactFileWatcher';
 import { CoworkAttachmentStageService } from './libs/attachments/coworkAttachmentStageService';
@@ -2193,7 +2191,7 @@ const developmentLaunchContext = resolveDevelopmentLaunchContext({
 
 const configureUserDataPath = (): void => {
   const appDataPath = app.getPath('appData');
-  const preferredUserDataPath = developmentLaunchContext.userDataDir || path.join(appDataPath, APP_NAME);
+  const preferredUserDataPath = developmentLaunchContext.userDataDir || path.join(appDataPath, APP_ID);
   const currentUserDataPath = app.getPath('userData');
 
   if (currentUserDataPath !== preferredUserDataPath) {
@@ -2208,7 +2206,7 @@ try {
   startupDataMigrationRestoreResult = performPendingDataMigrationRestoreSync({
     appDataPath: app.getPath('appData'), safeStorage,
     userDataPath: app.getPath('userData'),
-    rollbackRootPath: path.join(app.getPath('appData'), `${APP_NAME}-migration-rollbacks`),
+    rollbackRootPath: path.join(app.getPath('appData'), `${APP_ID}-migration-rollbacks`),
     defaultWorkingDirectory: getDefaultCoworkProjectDirectory(),
   });
 } catch (error) {
@@ -2400,8 +2398,6 @@ let coworkRuntimeForwarderBound = false;
 let preventSleepBlockerId: number | null = null;
 let remoteSessionCommands: SessionCommandService | null = null;
 let remoteSettingsController: RemoteSettingsController | null = null;
-let appUpdateCoordinator: AppUpdateCoordinator | null = null;
-let resolveAppUpdateGraySession: () => AppUpdateGraySession | null = () => null;
 let mainLogReporter: MainLogReporter | null = null;
 let libraryIndexService: LibraryIndexService | null = null;
 let prepareRemoteFileRun: ((sessionId: string, cwd: string) => Promise<void>) | null = null;
@@ -2985,19 +2981,6 @@ const formatAutoLaunchStatusForLog = (status: AutoLaunchStatus): string => {
     `executableWillLaunchAtLogin=${status.executableWillLaunchAtLogin ?? 'unknown'}`,
     launchItems ? `launchItems=${launchItems}` : null,
   ].filter(Boolean).join(', ');
-};
-
-const getAppUpdateCoordinator = (): AppUpdateCoordinator => {
-  if (!appUpdateCoordinator) {
-    appUpdateCoordinator = new AppUpdateCoordinator(getStore(), new AppUpdateGrayClient({
-      getSession: () => resolveAppUpdateGraySession(),
-      getServerBaseUrl: getServerApiBaseUrl,
-      fetch: (url, options) => session.defaultSession.fetch(url, options),
-      platform: process.platform,
-      arch: process.arch,
-    }));
-  }
-  return appUpdateCoordinator;
 };
 
 const getMainLogReporter = (): MainLogReporter => {
@@ -5313,14 +5296,14 @@ if (!gotTheLock) {
   if (!app.isPackaged) {
     // The OS does not inherit our shell environment. Replay the profile before
     // acquiring the single-instance lock, and the renderer URL for cold launches.
-    app.setAsDefaultProtocolClient('lobsterai', process.execPath, buildDevelopmentProtocolArgs({
+    app.setAsDefaultProtocolClient(APP_ID, process.execPath, buildDevelopmentProtocolArgs({
       entryPoint: path.resolve(process.argv[1]),
       userDataDir: app.getPath('userData'),
       isDev,
       serverUrl: DEV_SERVER_URL,
     }));
   } else {
-    app.setAsDefaultProtocolClient('lobsterai');
+    app.setAsDefaultProtocolClient(APP_ID);
   }
 
   const authLoginAttempt = new AuthLoginAttempt();
@@ -5336,7 +5319,7 @@ if (!gotTheLock) {
   });
 
   /**
-   * Parse a lobsterai:// deep link and send (or buffer) the auth code.
+   * Parse an application deep link and send (or buffer) the auth code.
    */
   const handleDeepLink = (url: string) => {
     authCallbackRouter.handleDeepLink(url);
@@ -5497,7 +5480,7 @@ if (!gotTheLock) {
     }
 
     // Check for deep link in command line args (Windows/Linux)
-    const deepLink = commandLine.find(arg => arg.startsWith('lobsterai://'));
+    const deepLink = commandLine.find(arg => arg.startsWith(`${APP_ID}://`));
     if (deepLink) {
       handleDeepLink(deepLink);
     }
@@ -6085,12 +6068,12 @@ if (!gotTheLock) {
 
   const getOrCreateInstallationId = (): string | null => {
     try {
-      const existing = getStore().get<string>(INSTALLATION_UUID_KEY);
+      const existing = getStore().get<string>(LogReporterStoreKey.InstallationUuid);
       if (typeof existing === 'string' && existing.trim()) {
         return existing;
       }
       const nextId = crypto.randomUUID();
-      getStore().set(INSTALLATION_UUID_KEY, nextId);
+      getStore().set(LogReporterStoreKey.InstallationUuid, nextId);
       return nextId;
     } catch (error) {
       console.warn('[Auth] failed to get installation uuid:', error);
@@ -6159,13 +6142,6 @@ if (!gotTheLock) {
   const getAuthSessionKey = (): string | null => {
     const context = captureRemoteRouteContext();
     return getAuthTokens() ? `${context.authSessionKey}:${context.routeEpoch}` : null;
-  };
-
-  resolveAppUpdateGraySession = () => {
-    const tokens = getAuthTokens();
-    if (!tokens || !getCurrentMediaAccountScope()) return null;
-    const sessionKey = getAuthSessionKey();
-    return sessionKey ? { sessionKey, accessToken: tokens.accessToken, headers: getEnterpriseAccountHeaders() } : null;
   };
 
   const authSessionManager = new AuthSessionManager({
@@ -15822,26 +15798,16 @@ if (!gotTheLock) {
     },
   );
 
-  ipcMain.handle(AppUpdateIpc.GetState, async () => {
-    return getAppUpdateCoordinator().getState();
-  });
-
-  ipcMain.handle(AppUpdateIpc.CheckNow, async (_event, options?: { manual?: boolean }) => {
-    return getAppUpdateCoordinator().checkNow(options);
-  });
-
-  ipcMain.handle(AppUpdateIpc.RetryDownload, async () => {
-    const state = await getAppUpdateCoordinator().retryDownload();
-    return { success: true, state };
-  });
-
-  ipcMain.handle(AppUpdateIpc.InstallReady, async () => {
-    return getAppUpdateCoordinator().installReadyUpdate();
-  });
-
-  ipcMain.handle(AppUpdateIpc.GetCompletedUpdate, async () => {
-    return { version: getAppUpdateCoordinator().consumeCompletedUpdateVersion() };
-  });
+  // Independent builds must never restore or install a cached upstream package.
+  const idleUpdate: AppUpdateRuntimeState = {
+    status: AppUpdateStatus.Idle, source: null, info: null, progress: null,
+    readyFilePath: null, readyFileHash: null, errorMessage: null,
+  };
+  ipcMain.handle(AppUpdateIpc.GetState, () => idleUpdate);
+  ipcMain.handle(AppUpdateIpc.CheckNow, () => ({ success: true, updateFound: false, state: idleUpdate }));
+  ipcMain.handle(AppUpdateIpc.RetryDownload, () => ({ success: false, state: idleUpdate }));
+  ipcMain.handle(AppUpdateIpc.InstallReady, () => ({ success: false }));
+  ipcMain.handle(AppUpdateIpc.GetCompletedUpdate, () => ({ version: null }));
 
   // Installing quits the app, so the renderer asks before interrupting a
   // running agent turn or scheduled task.
@@ -17623,7 +17589,7 @@ if (!gotTheLock) {
 
     // Windows/Linux cold start: parse deep link from process.argv.
     // The router buffers it because the renderer is not ready yet after createWindow().
-    const coldStartDeepLink = process.argv.find(arg => arg.startsWith('lobsterai://'));
+    const coldStartDeepLink = process.argv.find(arg => arg.startsWith(`${APP_ID}://`));
     if (coldStartDeepLink) {
       handleDeepLink(coldStartDeepLink);
     }

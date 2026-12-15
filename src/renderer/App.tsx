@@ -5,13 +5,6 @@ import { useDispatch,useSelector } from 'react-redux';
 import { AgentUiEvent } from '../shared/agent/constants';
 import { ExpertUiEvent } from '../shared/agent/presets';
 import { AppIpcChannel, type OpenSettingsRequest, OpenSettingsTab } from '../shared/app/constants';
-import {
-  APP_UPDATE_HEARTBEAT_INTERVAL_MS,
-  APP_UPDATE_POLL_INTERVAL_MS,
-  type AppUpdateRuntimeState,
-  AppUpdateStatus,
-  isManualDownloadUrl,
-} from '../shared/appUpdate/constants';
 import { AuthAccessPolicy } from '../shared/auth/constants';
 import { BrowserPasskeyUiEvent } from '../shared/browserWebAccess/passkeys';
 import { OpenClawQuestion } from '../shared/cowork/openclawQuestion';
@@ -68,18 +61,6 @@ import Toast, {
   resolveToastDurationMs,
   type ToastEventDetail,
 } from './components/Toast';
-import AppUpdateBadge from './components/update/AppUpdateBadge';
-import AppUpdateBlockingPanel from './components/update/AppUpdateBlockingPanel';
-import AppUpdateCard from './components/update/AppUpdateCard';
-import { formatAppUpdateError } from './components/update/appUpdateErrorText';
-import AppUpdateInstallConfirmDialog from './components/update/AppUpdateInstallConfirmDialog';
-import AppUpdateInteractionOverlay from './components/update/AppUpdateInteractionOverlay';
-import {
-  isAppUpdateInteractionBlockingStatus,
-  shouldBlockAppInteractionForUpdate,
-} from './components/update/appUpdateInteractionState';
-import AppUpdateModal from './components/update/AppUpdateModal';
-import { shouldShowAppUpdateNotice } from './components/update/appUpdateNoticeState';
 import WindowsAppTitleBar from './components/window/WindowsAppTitleBar';
 import { defaultConfig, getProviderDisplayName, ShortcutAction } from './config';
 import { selectIsEnterpriseAccount } from './features/enterpriseAccount/selectors';
@@ -127,7 +108,6 @@ import { RootState, store } from './store';
 import {
   selectCurrentSessionId,
   selectFirstCurrentSessionPendingPermission,
-  selectHasRunningCoworkSessions,
   selectPendingPermissions,
 } from './store/selectors/coworkSelectors';
 import { openArtifactPreviewTab } from './store/slices/artifactSlice';
@@ -192,8 +172,6 @@ const INIT_AUTO_RETRY_MAX = 2;
 const INIT_CONFIG_REPAIR_DELAY_MS = 15_000;
 const INIT_CONFIG_REPAIR_MAX = 4;
 const INIT_REQUIRED_GATE_MAX_ATTEMPTS = 2;
-/** Defer startup update check (which may hash cached installers) past first paint and engine boot. */
-const APP_UPDATE_STARTUP_DELAY_MS = 5_000;
 
 export const InitPassMode = {
   Startup: 'startup',
@@ -201,22 +179,6 @@ export const InitPassMode = {
   Repair: 'repair',
 } as const;
 export type InitPassMode = typeof InitPassMode[keyof typeof InitPassMode];
-
-const logAppUpdateRendererLifecycle = (
-  message: string,
-  level: 'debug' | 'warn' = 'debug',
-): void => {
-  if (level === 'warn') {
-    console.warn(`[AppUpdate] ${message}`);
-  } else {
-    console.debug(`[AppUpdate] ${message}`);
-  }
-  try {
-    window.electron?.log?.fromRenderer?.(level, 'AppUpdate', message);
-  } catch {
-    // Best-effort diagnostic only.
-  }
-};
 
 const App: React.FC = () => {
   const accountGeneration = useSelector((state: RootState) => state.auth.accountGeneration);
@@ -253,19 +215,6 @@ const App: React.FC = () => {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [taskFilter, setTaskFilter] = useState<SidebarTaskFilter>(DEFAULT_SIDEBAR_TASK_FILTER);
   const [sidebarWidth, setSidebarWidth] = useState(260);
-  const [appUpdateState, setAppUpdateState] = useState<AppUpdateRuntimeState>({
-    status: AppUpdateStatus.Idle,
-    source: null,
-    info: null,
-    progress: null,
-    readyFilePath: null,
-    readyFileHash: null,
-    errorMessage: null,
-  });
-  const [showUpdateModal, setShowUpdateModal] = useState(false);
-  const [showUpdateInstallConfirm, setShowUpdateInstallConfirm] = useState(false);
-  const [isUpdateCardExpanded, setIsUpdateCardExpanded] = useState(false);
-  const [isUserInitiatedUpdateFlowActive, setIsUserInitiatedUpdateFlowActive] = useState(false);
   const [privacyAgreed, setPrivacyAgreed] = useState<boolean | null>(null);
   // Start blocked on mount so secondary startup pop-ups wait until LaunchAdModal
   // finishes its initial eligibility check (or settles via its guard timer).
@@ -273,7 +222,6 @@ const App: React.FC = () => {
   const [isNewUserOnboardingDismissed, setIsNewUserOnboardingDismissed] = useState(false);
   const [enterpriseConfig, setEnterpriseConfig] = useState<{
     ui?: Record<string, 'hide' | 'disable' | 'readonly'>;
-    disableUpdate?: boolean;
   } | null>(null);
   const [enterpriseConfigLoaded, setEnterpriseConfigLoaded] = useState(false);
   const toastTimerRef = useRef<number | null>(null);
@@ -290,7 +238,6 @@ const App: React.FC = () => {
   const privacyGateRequestIdRef = useRef(0);
   const authAccessGateRequestIdRef = useRef(0);
   const workspaceServicesBootstrappedRef = useRef(false);
-  const isUserInitiatedUpdateFlowActiveRef = useRef(false);
   const dispatch = useDispatch();
   const defaultSelectedModel = useSelector((state: RootState) => state.model.defaultSelectedModel);
   const currentSessionId = useSelector(selectCurrentSessionId);
@@ -308,10 +255,6 @@ const App: React.FC = () => {
     ? minimizedPermissionIds.includes(pendingPermission.requestId)
     : false;
   const isPermissionModalOpen = pendingPermission !== null && !isPendingPermissionMinimized;
-  const isUpdateInteractionBlocked = shouldBlockAppInteractionForUpdate(
-    isUserInitiatedUpdateFlowActive,
-    appUpdateState.status,
-  );
   const authGate = resolveRendererAuthGateState({
     accessState: authAccessState,
     authIsLoading,
@@ -321,7 +264,7 @@ const App: React.FC = () => {
     enterpriseLoginHidden: enterpriseConfig?.ui?.login === 'hide',
     privacyAgreed,
     isNewUserOnboardingDismissed,
-    isUpdateInteractionBlocked,
+    isUpdateInteractionBlocked: false,
   });
   const isForcedLoginLoading = authGate.mode === RendererAuthGateMode.Loading;
   const isForcedLoginBlocked = authGate.mode === RendererAuthGateMode.ForcedLogin;
@@ -1127,65 +1070,6 @@ const App: React.FC = () => {
     }, resolveToastDurationMs(detail));
   }, []);
 
-  const startUserInitiatedUpdateFlow = useCallback((reason: string) => {
-    if (!isUserInitiatedUpdateFlowActiveRef.current) {
-      logAppUpdateRendererLifecycle(`interaction lock started reason=${reason}`);
-    }
-    isUserInitiatedUpdateFlowActiveRef.current = true;
-    setIsUserInitiatedUpdateFlowActive(true);
-  }, []);
-
-  const stopUserInitiatedUpdateFlow = useCallback((reason: string) => {
-    if (!isUserInitiatedUpdateFlowActiveRef.current) return;
-
-    isUserInitiatedUpdateFlowActiveRef.current = false;
-    setIsUserInitiatedUpdateFlowActive(false);
-    logAppUpdateRendererLifecycle(`interaction lock released reason=${reason}`);
-  }, []);
-
-  useEffect(() => {
-    let mounted = true;
-
-    const loadInitialUpdateState = async () => {
-      try {
-        const state = await window.electron.appUpdate.getState();
-        if (mounted) {
-          setAppUpdateState(state);
-          // A previous install attempt quit the app without completing
-          // (e.g. the installer never launched) — re-prompt the user.
-          if (state.status === AppUpdateStatus.Ready && state.installIncomplete) {
-            setShowUpdateModal(true);
-          }
-        }
-        // Silent installs relaunch the app with no visible install step, so
-        // this toast is the only confirmation the update actually happened.
-        const completed = await window.electron.appUpdate.getCompletedUpdate?.();
-        if (mounted && completed?.version) {
-          showToast(`${i18nService.t('updateInstalledToast')} v${completed.version}`);
-        }
-      } catch (error) {
-        console.error('[App] failed to load initial app update state:', error);
-      }
-    };
-
-    void loadInitialUpdateState();
-
-    const unsubscribe = window.electron.appUpdate.onStateChanged((state) => {
-      setAppUpdateState(state);
-
-      // Downloads finish silently into the sidebar card; the interaction lock
-      // only spans the install the user explicitly confirmed.
-      if (!isAppUpdateInteractionBlockingStatus(state.status)) {
-        stopUserInitiatedUpdateFlow(`state=${state.status}`);
-      }
-    });
-
-    return () => {
-      mounted = false;
-      unsubscribe();
-    };
-  }, [showToast, stopUserInitiatedUpdateFlow]);
-
   const handleShowLogin = useCallback(() => {
     setRemoteControlGeneration(null);
     if (enterpriseConfig?.ui?.login === 'hide') {
@@ -1218,135 +1102,6 @@ const App: React.FC = () => {
     setShowSettings(false);
     setMainView(MainView.Cowork);
   }, []);
-
-  const runUpdateCheck = useCallback(async (): Promise<boolean> => {
-    try {
-      const result = await window.electron.appUpdate.checkNow({ userId: authUser?.yid });
-      setAppUpdateState(result.state);
-      if (!result.success) {
-        console.error('[App] app update check failed:', result.error);
-        return false;
-      }
-      return true;
-    } catch (error) {
-      console.error('Failed to check app update:', error);
-      return false;
-    }
-  }, [authUser]);
-
-  const updateInfo = appUpdateState.info;
-
-  const handleOpenUpdateModal = useCallback(() => {
-    if (!updateInfo) return;
-
-    const message = `update modal requested status=${appUpdateState.status} source=${appUpdateState.source ?? 'none'} version=${updateInfo.latestVersion}`;
-    logAppUpdateRendererLifecycle(message);
-    setShowUpdateModal(true);
-  }, [appUpdateState.source, appUpdateState.status, updateInfo]);
-
-  const installReadyUpdate = useCallback(async () => {
-    if (!updateInfo) return;
-
-    setShowUpdateInstallConfirm(false);
-    setShowUpdateModal(false);
-    startUserInitiatedUpdateFlow(
-      `install-ready version=${updateInfo.latestVersion}`,
-    );
-    try {
-      const installResult = await window.electron.appUpdate.installReady();
-      if (!installResult.success) {
-        stopUserInitiatedUpdateFlow('install-result-failed');
-        showToast(
-          installResult.error
-            ? formatAppUpdateError(installResult.error)
-            : i18nService.t('updateInstallFailed'),
-        );
-      }
-    } catch (error) {
-      stopUserInitiatedUpdateFlow('install-ipc-failed');
-      console.error('[AppUpdate] failed to install ready update:', error);
-      showToast(i18nService.t('updateInstallFailed'));
-    }
-  }, [showToast, startUserInitiatedUpdateFlow, stopUserInitiatedUpdateFlow, updateInfo]);
-
-  // Installing quits the app, which cuts short every running turn and
-  // scheduled task. The renderer only knows the sessions it has loaded, so the
-  // main process is also asked about IM-driven sessions and cron runs.
-  const requestInstallReadyUpdate = useCallback(async () => {
-    let hasActiveWorkloads = selectHasRunningCoworkSessions(store.getState());
-    if (!hasActiveWorkloads) {
-      try {
-        const result = await window.electron.appUpdate.getActiveWorkloads?.();
-        hasActiveWorkloads = result?.hasActiveWorkloads === true;
-      } catch (error) {
-        console.warn('[AppUpdate] failed to query active workloads before install:', error);
-      }
-    }
-    if (hasActiveWorkloads) {
-      logAppUpdateRendererLifecycle('install needs confirmation: tasks are still running');
-      setShowUpdateModal(false);
-      setShowUpdateInstallConfirm(true);
-      return;
-    }
-    await installReadyUpdate();
-  }, [installReadyUpdate]);
-
-  const handleConfirmUpdate = useCallback(async () => {
-    if (!updateInfo) return;
-
-    if (appUpdateState.readyFilePath) {
-      await requestInstallReadyUpdate();
-      return;
-    }
-
-    if (isManualDownloadUrl(updateInfo.url)) {
-      setShowUpdateModal(false);
-      try {
-        const result = await window.electron.shell.openExternal(updateInfo.url);
-        if (!result.success) {
-          showToast(i18nService.t('updateOpenFailed'));
-        }
-      } catch (error) {
-        console.error('Failed to open update url:', error);
-        showToast(i18nService.t('updateOpenFailed'));
-      }
-      return;
-    }
-
-    if (appUpdateState.status === AppUpdateStatus.Error || appUpdateState.status === AppUpdateStatus.Available) {
-      // The download runs silently in the background; the sidebar card comes
-      // back as "ready" once the installer has been verified.
-      setShowUpdateModal(false);
-      try {
-        const retryResult = await window.electron.appUpdate.retryDownload();
-        if (
-          !retryResult.success
-          || retryResult.state.status !== AppUpdateStatus.Downloading
-        ) {
-          logAppUpdateRendererLifecycle(
-            `background download did not start state=${retryResult.state.status}`,
-            'warn',
-          );
-          showToast(i18nService.t('updateDownloadFailed'));
-          return;
-        }
-        showToast(i18nService.t('updateDownloadStartedToast'));
-      } catch (error) {
-        console.error('[AppUpdate] failed to start update download:', error);
-        showToast(i18nService.t('updateDownloadFailed'));
-      }
-    }
-  }, [
-    appUpdateState.readyFilePath,
-    appUpdateState.status,
-    requestInstallReadyUpdate,
-    showToast,
-    updateInfo,
-  ]);
-
-  const handleRetryUpdate = useCallback(async () => {
-    await handleConfirmUpdate();
-  }, [handleConfirmUpdate]);
 
   // Continuing from the welcome screen (login or custom model) counts as accepting the agreement.
   const acceptPrivacyAgreement = useCallback(async () => {
@@ -1492,7 +1247,7 @@ const App: React.FC = () => {
         return;
       }
 
-      if (showUpdateModal || isPermissionModalOpen || isUpdateInteractionBlocked) return;
+      if (isPermissionModalOpen) return;
 
       if (matchesAction(ShortcutAction.Search)) {
         event.preventDefault();
@@ -1675,12 +1430,10 @@ const App: React.FC = () => {
     handleShowSkills,
     handleToggleSidebar,
     isAuthGateRestricted,
-    isUpdateInteractionBlocked,
     mainView,
     isPermissionModalOpen,
     showFeedback,
     showSettings,
-    showUpdateModal,
   ]);
 
   // Mouse side buttons step back/forward through viewed sessions, as in a browser.
@@ -1696,15 +1449,13 @@ const App: React.FC = () => {
         || mainView !== MainView.Cowork
         || showSettings
         || showFeedback
-        || showUpdateModal
         || isPermissionModalOpen
-        || isUpdateInteractionBlocked
       ) return;
       void sessionNavigationService.navigate(direction);
     };
     window.addEventListener('mouseup', handleMouseUp);
     return () => window.removeEventListener('mouseup', handleMouseUp);
-  }, [isAuthGateRestricted, isPermissionModalOpen, isUpdateInteractionBlocked, mainView, showFeedback, showSettings, showUpdateModal]);
+  }, [isAuthGateRestricted, isPermissionModalOpen, mainView, showFeedback, showSettings]);
 
   useEffect(() => {
     return () => {
@@ -1918,71 +1669,6 @@ const App: React.FC = () => {
     });
   }, [mainView, showSettings, currentSessionId]);
 
-  useEffect(() => {
-    if (!isInitialized) return;
-
-    // Enterprise mode: completely skip update detection
-    if (enterpriseConfig?.disableUpdate) return;
-
-    let cancelled = false;
-    let lastCheckTime = 0;
-
-    const maybeCheck = async (reason: 'startup' | 'heartbeat' | 'visibility' | 'online') => {
-      if (cancelled) return;
-      const now = Date.now();
-      if (lastCheckTime > 0 && now - lastCheckTime < APP_UPDATE_POLL_INTERVAL_MS) return;
-      // 离线时不发起注定失败的检查（休眠唤醒后网络栈尚未恢复的窗口会返回
-      // ERR_NETWORK_IO_SUSPENDED），等 'online' 事件再补查。
-      if (!navigator.onLine) {
-        console.log(`[App] auto update check skipped while offline, reason=${reason}`);
-        return;
-      }
-      lastCheckTime = now;
-      console.log(`[App] auto update check triggered, reason=${reason}, at=${new Date(now).toISOString()}`);
-      const ok = await runUpdateCheck();
-      // 失败的检查不占用 2 小时轮询窗口：释放门槛让 30 分钟心跳、
-      // 窗口重新可见或网络恢复时能尽快重试。
-      if (!ok && !cancelled && lastCheckTime === now) {
-        lastCheckTime = 0;
-      }
-    };
-
-    // 启动后错峰检查更新，避免缓存安装包的 SHA-256 校验与首屏和引擎冷启动争抢 CPU/磁盘
-    const startupTimer = window.setTimeout(() => {
-      if (!cancelled) {
-        void maybeCheck('startup');
-      }
-    }, APP_UPDATE_STARTUP_DELAY_MS);
-
-    // 心跳：每 30 分钟检测是否距上次检查已超过 2 小时
-    const timer = window.setInterval(() => {
-      void maybeCheck('heartbeat');
-    }, APP_UPDATE_HEARTBEAT_INTERVAL_MS);
-
-    // 窗口恢复可见时检测（覆盖休眠唤醒场景）
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        void maybeCheck('visibility');
-      }
-    };
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-
-    // 网络恢复时补一次检查（唤醒场景下网络恢复晚于窗口可见，
-    // 离线跳过的那次检查在这里补上）
-    const handleOnline = () => {
-      void maybeCheck('online');
-    };
-    window.addEventListener('online', handleOnline);
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(startupTimer);
-      window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-      window.removeEventListener('online', handleOnline);
-    };
-  }, [isInitialized, runUpdateCheck, enterpriseConfig]);
-
   // 根据场景选择使用哪个权限组件。最小化时保持组件挂载（仅视觉隐藏），
   // 避免重新展开后丢失用户已选择/已输入的内容；key 按 requestId 隔离不同请求的状态。
   const permissionModal = useMemo(() => {
@@ -2033,10 +1719,7 @@ const App: React.FC = () => {
 
   const isOverlayActive = showSettings
     || showFeedback
-    || showUpdateModal
-    || showUpdateInstallConfirm
     || isPermissionModalOpen
-    || isUpdateInteractionBlocked
     || shouldShowNewUserOnboarding
     || isAuthGateRestricted;
   const legacySummarySnapshot = useSyncExternalStore(
@@ -2086,29 +1769,10 @@ const App: React.FC = () => {
     legacySummarySnapshot.summary,
   ]);
 
-  // Downloads stay silent: the badge and sidebar card only appear once the
-  // installer is ready or the update needs the user's attention.
-  const shouldShowUpdateNotice = shouldShowAppUpdateNotice(appUpdateState);
-  const updateBadge = shouldShowUpdateNotice ? (
-    <AppUpdateBadge
-      updateState={appUpdateState}
-      onClick={handleOpenUpdateModal}
-    />
-  ) : null;
-  const updateCard = shouldShowUpdateNotice ? (
-    <AppUpdateCard
-      updateState={appUpdateState}
-      onUpdate={handleConfirmUpdate}
-      onShowDetails={handleOpenUpdateModal}
-      onExpandedChange={setIsUpdateCardExpanded}
-    />
-  ) : null;
   const canUseWindowsTopBarActions = isInitialized
     && !initError
-    && !isUpdateInteractionBlocked
     && !isAuthGateRestricted;
   const canUseWindowsCollapsedTopBarActions = canUseWindowsTopBarActions && isSidebarCollapsed;
-  const collapsedHeaderUpdateBadge = isSidebarCollapsed && !isWindows ? updateBadge : null;
   const windowsStandaloneTitleBar = isWindows ? (
     <WindowsAppTitleBar
       isOverlayActive={isOverlayActive}
@@ -2123,7 +1787,6 @@ const App: React.FC = () => {
       sidebarToggleLabel={isSidebarCollapsed ? i18nService.t('expand') : i18nService.t('collapse')}
       searchLabel={i18nService.t('search')}
       newChatLabel={i18nService.t('newChat')}
-      updateBadge={canUseWindowsCollapsedTopBarActions ? updateBadge : null}
     />
   ) : null;
 
@@ -2213,37 +1876,12 @@ const App: React.FC = () => {
         {windowsStandaloneTitleBar}
         <div
           className="relative flex flex-1 min-h-0 overflow-hidden"
-          aria-busy={isUpdateInteractionBlocked}
         >
-          {isUpdateInteractionBlocked ? (
-            <AppUpdateInteractionOverlay>
-              <AppUpdateBlockingPanel updateState={appUpdateState} />
-            </AppUpdateInteractionOverlay>
-          ) : (
             <FirstRunLoginIntroduction
               forced
               gateReason={authGate.reason}
             />
-          )}
         </div>
-        {showUpdateModal && updateInfo && (
-          <AppUpdateModal
-            updateState={appUpdateState}
-            onCancel={() => {
-              if (appUpdateState.status !== AppUpdateStatus.Installing) {
-                setShowUpdateModal(false);
-              }
-            }}
-            onConfirm={handleConfirmUpdate}
-            onRetry={handleRetryUpdate}
-          />
-        )}
-        {showUpdateInstallConfirm && (
-          <AppUpdateInstallConfirmDialog
-            onCancel={() => setShowUpdateInstallConfirm(false)}
-            onConfirm={() => void installReadyUpdate()}
-          />
-        )}
       </div>
     );
   }
@@ -2280,7 +1918,6 @@ const App: React.FC = () => {
       {windowsStandaloneTitleBar}
       <div
         className="relative flex flex-1 min-h-0 overflow-hidden"
-        aria-busy={isUpdateInteractionBlocked}
       >
         <Sidebar
           onShowLogin={handleShowLogin}
@@ -2306,8 +1943,6 @@ const App: React.FC = () => {
           taskFilter={taskFilter}
           onTaskFilterChange={handleTaskFilterChange}
           onWidthChange={setSidebarWidth}
-          updateNotice={!isSidebarCollapsed && !isUpdateInteractionBlocked ? updateCard : null}
-          hideAdBanner={isUpdateCardExpanded}
           hideLogin={enterpriseConfig?.ui?.login === 'hide'}
         />
         <div className="flex-1 min-w-0">
@@ -2334,7 +1969,6 @@ const App: React.FC = () => {
                 onUseSkill={handleSkillUse}
                 onTryAsking={handleKitTryAsking}
                 onUseKit={handleKitUse}
-                updateBadge={collapsedHeaderUpdateBadge}
                 skillsReadOnly={enterpriseConfig?.ui?.skills === 'readonly'}
               />
             ) : mainView === MainView.ScheduledTasks ? (
@@ -2342,7 +1976,6 @@ const App: React.FC = () => {
                 isSidebarCollapsed={isSidebarCollapsed}
                 onToggleSidebar={handleToggleSidebar}
                 onNewChat={handleNewChat}
-                updateBadge={collapsedHeaderUpdateBadge}
               />
             ) : ENABLE_EXPERT_PLAZA_UI && mainView === MainView.Experts ? (
               <ExpertPlazaView
@@ -2350,7 +1983,6 @@ const App: React.FC = () => {
                 isSidebarCollapsed={isSidebarCollapsed}
                 onToggleSidebar={handleToggleSidebar}
                 onNewChat={handleNewChat}
-                updateBadge={collapsedHeaderUpdateBadge}
                 onSummon={handleExpertSummon}
               />
             ) : mainView === MainView.Library ? (
@@ -2361,7 +1993,6 @@ const App: React.FC = () => {
                 onOpenSession={handleOpenLibrarySession}
                 sitesHidden={enterpriseConfig?.ui?.sites === 'hide'}
                 sitesReadOnly={enterpriseConfig?.ui?.sites === 'readonly'}
-                updateBadge={collapsedHeaderUpdateBadge}
                 requestedSource={libraryNavigationRequest.source}
                 navigationRequestId={libraryNavigationRequest.requestId}
               />
@@ -2372,7 +2003,6 @@ const App: React.FC = () => {
                 onToggleSidebar={handleToggleSidebar}
                 onNewChat={handleNewChat}
                 onManagePlugins={() => handleShowSettings({ initialTab: SettingsTabId.Plugins })}
-                updateBadge={collapsedHeaderUpdateBadge}
               />
             ) : (
               <CoworkView
@@ -2382,7 +2012,6 @@ const App: React.FC = () => {
                 isSidebarCollapsed={isSidebarCollapsed}
                 onToggleSidebar={handleToggleSidebar}
                 onNewChat={handleNewChat}
-                updateBadge={collapsedHeaderUpdateBadge}
                 minimizedPermission={isPendingPermissionMinimized ? pendingPermission : null}
                 onRestorePermission={handleRestorePermission}
                 onRespondToPermission={handlePermissionResponse}
@@ -2390,11 +2019,6 @@ const App: React.FC = () => {
             )}
           </div>
         </div>
-        {isUpdateInteractionBlocked && (
-          <AppUpdateInteractionOverlay>
-            <AppUpdateBlockingPanel updateState={appUpdateState} />
-          </AppUpdateInteractionOverlay>
-        )}
         {shouldShowNewUserOnboarding && (
           <FirstRunLoginIntroduction onContinueAsGuest={handleFirstRunGuest} />
         )}
@@ -2402,7 +2026,7 @@ const App: React.FC = () => {
 
       <EngineFailureOverlay
         onRequestAppSettings={handleShowSettings}
-        suspended={showSettings || showFeedback || showUpdateModal || showUpdateInstallConfirm || isPermissionModalOpen || isAuthGateRestricted}
+        suspended={showSettings || showFeedback || isPermissionModalOpen || isAuthGateRestricted}
       />
 
       <MigrationReportModal />
@@ -2421,24 +2045,6 @@ const App: React.FC = () => {
         />
       )}
       {showFeedback && <FeedbackDialog onClose={() => setShowFeedback(false)} />}
-      {showUpdateModal && updateInfo && (
-        <AppUpdateModal
-          updateState={appUpdateState}
-          onCancel={() => {
-            if (appUpdateState.status !== AppUpdateStatus.Installing) {
-              setShowUpdateModal(false);
-            }
-          }}
-          onConfirm={handleConfirmUpdate}
-          onRetry={handleRetryUpdate}
-        />
-      )}
-      {showUpdateInstallConfirm && (
-        <AppUpdateInstallConfirmDialog
-          onCancel={() => setShowUpdateInstallConfirm(false)}
-          onConfirm={() => void installReadyUpdate()}
-        />
-      )}
       {permissionModal}
       </SkinPresentationScope>
     </SkinProvider>
