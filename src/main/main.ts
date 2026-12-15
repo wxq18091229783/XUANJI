@@ -180,7 +180,7 @@ import {
   EnterpriseQuotaMessageMetadataKey,
 } from '../shared/enterpriseAccount/constants';
 import { resolveEnterpriseQuotaError } from '../shared/enterpriseAccount/quotaError';
-import { ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC } from '../shared/featureFlags';
+import { ENABLE_APP_LOGIN, ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC } from '../shared/featureFlags';
 import {
   HtmlShareAccessMode,
   type HtmlShareAccessMode as HtmlShareAccessModeValue,
@@ -2416,7 +2416,7 @@ let authGateLifecycle: AuthGateLifecycleCoordinator | null = null;
 
 const getAuthAccessState = (): AuthAccessState => {
   if (!store) {
-    const loginRequired = resolvedAuthAccessPolicy === AuthAccessPolicy.LoginRequired;
+    const loginRequired = ENABLE_APP_LOGIN && resolvedAuthAccessPolicy === AuthAccessPolicy.LoginRequired;
     return {
       policy: resolvedAuthAccessPolicy,
       loginRequired,
@@ -2427,8 +2427,8 @@ const getAuthAccessState = (): AuthAccessState => {
   const enterpriseConfig = store.get<{ ui?: Record<string, string> }>('enterprise_config');
   return evaluateAuthAccessState({
     policy: resolvedAuthAccessPolicy,
-    enterpriseLoginHidden: enterpriseConfig?.ui?.login === 'hide',
-    hasCredentials: Boolean(store.get('auth_tokens')),
+    enterpriseLoginHidden: !ENABLE_APP_LOGIN || enterpriseConfig?.ui?.login === 'hide',
+    hasCredentials: ENABLE_APP_LOGIN && Boolean(store.get('auth_tokens')),
     lastSessionChangeReason: lastAuthGateSessionChangeReason,
     privacyAgreed: store.get<boolean>('privacy_agreed') === true,
   });
@@ -5881,6 +5881,7 @@ if (!gotTheLock) {
   };
 
   const getAuthTokens = (): { accessToken: string; refreshToken: string } | null => {
+    if (!ENABLE_APP_LOGIN) return null;
     return getStore().get<{ accessToken: string; refreshToken: string }>('auth_tokens') || null;
   };
 
@@ -5911,6 +5912,7 @@ if (!gotTheLock) {
   );
 
   const getAuthUser = (): Record<string, unknown> | null => {
+    if (!ENABLE_APP_LOGIN) return null;
     try {
       return getStore().get<Record<string, unknown>>(LogReporterStoreKey.AuthUser) || null;
     } catch (error) {
@@ -9094,6 +9096,7 @@ if (!gotTheLock) {
   };
 
   ipcMain.handle(AuthIpcChannel.Login, async (_event, { loginUrl }: { loginUrl?: string } = {}) => {
+    if (!ENABLE_APP_LOGIN) return { success: false, reason: AuthLoginFailureReason.Cancelled };
     const generation = authLoginAttempt.begin();
     authCallbackRouter.clearPending();
     await Promise.all([stopAuthLocalCallback(), authLoginAttempt.waitForExchange()]);
@@ -9185,6 +9188,7 @@ if (!gotTheLock) {
   };
 
   ipcMain.handle(AuthIpcChannel.Exchange, (_event, { code }: { code: string }) => authLoginAttempt.runExchange(async (loginAttempt) => {
+    if (!ENABLE_APP_LOGIN) return { success: false, reason: AuthLoginFailureReason.Cancelled };
     const startingTokens = getAuthTokens();
     const startingScopePending = getStore().get<boolean>(remoteScopePendingKey) === true;
     const startingUser = getAuthUser();

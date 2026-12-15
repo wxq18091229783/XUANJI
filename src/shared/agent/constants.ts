@@ -64,6 +64,7 @@ export const AgentIpcChannel = {
 export type AgentIpcChannel = typeof AgentIpcChannel[keyof typeof AgentIpcChannel];
 
 export const AgentUiEvent = {
+  OpenModelSettings: 'agent:open-model-settings',
   OpenImSettings: 'agent:open-im-settings',
   OpenMemorySettings: 'agent:open-memory-settings',
   OpenGlobalSkills: 'agent:open-global-skills',

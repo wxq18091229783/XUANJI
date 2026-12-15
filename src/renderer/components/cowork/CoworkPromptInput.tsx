@@ -13,6 +13,7 @@ import {
   type CoworkBrowserAnnotationMessageBatch,
   normalizeBrowserAnnotationBatches,
 } from '@shared/cowork/browserAnnotations';
+import { ENABLE_APP_LOGIN } from '@shared/featureFlags';
 import { ProviderName } from '@shared/providers';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -1961,7 +1962,8 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
         ...getPromptCapabilityAnalyticsParams(),
       });
       if (
-        accessPrompt === ModelAccessPromptKind.Login
+        ENABLE_APP_LOGIN
+        && accessPrompt === ModelAccessPromptKind.Login
         && !isLoggedIn
         && (narrow || !hasAccessibleUserModel)
       ) {
@@ -2888,7 +2890,7 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
     }));
   }, [attachments, dispatch, draftKey, reportPromptControl]);
 
-  const showNewUserWelcomeLockOverlay = showNewUserWelcomeLoginOverlay && !isLoggedIn;
+  const showNewUserWelcomeLockOverlay = ENABLE_APP_LOGIN && showNewUserWelcomeLoginOverlay && !isLoggedIn;
   const canAcceptFileDrop = !disabled
     && !voiceInputLocksEditing
     && !remoteManaged
@@ -3165,7 +3167,7 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
         compact={useHomeContextLayout}
         iconOnly={narrow}
         anchorAccessPrompt={narrow}
-        onLoginRequired={narrow ? () => setShowChatLoginExperiencePrompt(true) : undefined}
+        onLoginRequired={ENABLE_APP_LOGIN && narrow ? () => setShowChatLoginExperiencePrompt(true) : undefined}
         dropdownDirection="up"
         alignDropdownToTriggerEnd={useHomeContextLayout || showReadOnlyContext}
         portal={showReadOnlyContext}
@@ -3307,11 +3309,11 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
             <span className="min-w-0 flex-1 truncate">{i18nService.t('useSkill')}</span>
             <ChevronRightIcon className="h-4 w-4 shrink-0 text-secondary" />
           </button>
-          <MediaModelPicker
+          {ENABLE_APP_LOGIN && <MediaModelPicker
             draftKey={draftKey}
             disabled={disabled || voiceInputLocksEditing}
             menuItem={{ open: foldedTool === PromptFoldedTool.Media, side: submenuSide, onOpenChange: handleMediaMenuItemChange }}
-          />
+          />}
           {!sessionId && dshAgentPresetSettings.enabled && (
             <DshAgentPresetMenuItem
               value={dshAgentPreset}

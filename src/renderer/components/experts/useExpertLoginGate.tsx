@@ -1,4 +1,6 @@
+import { AgentUiEvent } from '@shared/agent/constants';
 import { ExpertUiEvent } from '@shared/agent/presets';
+import { ENABLE_APP_LOGIN } from '@shared/featureFlags';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
 
@@ -33,6 +35,10 @@ export function useExpertLoginGate() {
   const requestLogin = useCallback((resume: () => void): boolean => {
     // Read at invocation time, including when an older callback resumes.
     if (!needsExpertLogin(store.getState())) return false;
+    if (!ENABLE_APP_LOGIN) {
+      window.dispatchEvent(new Event(AgentUiEvent.OpenModelSettings));
+      return true;
+    }
     window.dispatchEvent(new Event(ExpertUiEvent.Preparing));
     pending.current = resume;
     setShowPrompt(true);

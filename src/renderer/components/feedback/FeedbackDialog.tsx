@@ -1,4 +1,5 @@
 import { ArrowPathIcon, CheckCircleIcon, PhotoIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { ENABLE_APP_LOGIN } from '@shared/featureFlags';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { FEEDBACK_IMAGE_TYPES, FEEDBACK_LIMITS, FEEDBACK_PRIVACY_URL, FeedbackCategory, FeedbackError } from '../../../shared/feedback/constants';
@@ -15,7 +16,7 @@ const categoryLabels = {
 } as const;
 const errorLabels = {
   [FeedbackError.Invalid]: 'feedbackInvalid',
-  [FeedbackError.Unauthorized]: 'feedbackLoginRequired',
+  [FeedbackError.Unauthorized]: ENABLE_APP_LOGIN ? 'feedbackLoginRequired' : 'accountFeatureUnavailable',
   [FeedbackError.RateLimited]: 'feedbackRateLimited',
   [FeedbackError.Failed]: 'feedbackFailed',
   [FeedbackError.LogsTooLarge]: 'feedbackLogsTooLarge',
@@ -183,7 +184,7 @@ export default function FeedbackDialog({ onClose }: { onClose: () => void }) {
                 onChange={event => { addImages(Array.from(event.target.files ?? [])); event.target.value = ''; }} />
             </div>
             {error && <div role="alert" className="mt-3 text-xs text-red-500">{error}
-              {needsLogin && <button type="button" onClick={() => void window.electron.auth.login()} className="ml-2 font-medium underline underline-offset-2">{t('login')}</button>}
+              {ENABLE_APP_LOGIN && needsLogin && <button type="button" onClick={() => void window.electron.auth.login()} className="ml-2 font-medium underline underline-offset-2">{t('login')}</button>}
             </div>}
             {confirmDiscard ? <div role="alert" className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
               <span className="mr-auto text-xs text-secondary">{t('feedbackDiscardNotice')}</span>

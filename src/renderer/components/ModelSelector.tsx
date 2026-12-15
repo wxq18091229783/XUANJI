@@ -8,6 +8,8 @@ import {
   PuzzlePieceIcon,
   XMarkIcon,
 } from '@heroicons/react/24/outline';
+import { AgentUiEvent } from '@shared/agent/constants';
+import { ENABLE_APP_LOGIN } from '@shared/featureFlags';
 import {
   getModelThinkingLevels,
   ModelRuntimeProfile,
@@ -202,6 +204,12 @@ export const ModelAccessPromptModal: React.FC<ModelAccessPromptModalProps> = ({
   anchorRef,
   onChooseModel,
 }) => {
+  if (!ENABLE_APP_LOGIN && promptKind === ModelAccessPromptKind.Login) {
+    titleKey = 'settingsCustomModel';
+    descriptionKey = 'modelSelectorNoModels';
+    primaryButtonKey = 'openSettings';
+    showLearnMore = false;
+  }
   const busyPrompt = promptKind === ModelAccessPromptKind.Busy;
   const agenticNotReadyPrompt = promptKind === ModelAccessPromptKind.AgenticNotReady;
   const loginPrompt = promptKind === ModelAccessPromptKind.Login;
@@ -234,7 +242,8 @@ export const ModelAccessPromptModal: React.FC<ModelAccessPromptModalProps> = ({
   const handlePrimary = async () => {
     if (promptKind === ModelAccessPromptKind.Login) {
       onClose();
-      await authService.login();
+      if (ENABLE_APP_LOGIN) await authService.login();
+      else window.dispatchEvent(new Event(AgentUiEvent.OpenModelSettings));
       return;
     }
     if (busyPrompt || promptKind === ModelAccessPromptKind.AgenticNotReady) {
@@ -1241,6 +1250,22 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
       );
     }
 
+    if (!ENABLE_APP_LOGIN) {
+      return (
+        <Tooltip content={i18nService.t('modelSelectorNoModels')} position={TooltipPosition.Top} delay={300}>
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => window.dispatchEvent(new Event(AgentUiEvent.OpenModelSettings))}
+            aria-label={i18nService.t('settingsCustomModel')}
+            className={`flex min-w-0 items-center text-secondary hover:bg-surface-raised hover:text-foreground ${triggerClassName}`}
+          >
+            <CustomProviderIcon className={MODEL_ICON_CLASS_NAME} />
+            <span className={iconOnly ? 'sr-only' : triggerTextClassName}>{i18nService.t('settingsCustomModel')}</span>
+          </button>
+        </Tooltip>
+      );
+    }
     if (shouldRenderPlanModelLoginPrompt(availableModels.length, isLoggedIn)) {
       return (
         <div ref={containerRef} className="relative">

@@ -9,7 +9,7 @@ import { AuthAccessPolicy } from '../shared/auth/constants';
 import { BrowserPasskeyUiEvent } from '../shared/browserWebAccess/passkeys';
 import { OpenClawQuestion } from '../shared/cowork/openclawQuestion';
 import { DesktopCompanionMainPage } from '../shared/desktopCompanion/constants';
-import { ENABLE_EXPERT_PLAZA_UI, ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC } from '../shared/featureFlags';
+import { ENABLE_APP_LOGIN, ENABLE_EXPERT_PLAZA_UI, ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC } from '../shared/featureFlags';
 import { FeedbackUiEvent } from '../shared/feedback/constants';
 import { ImageCreation } from '../shared/imageCreation/constants';
 import {
@@ -60,6 +60,7 @@ import Toast, {
   resolveToastDurationMs,
   type ToastEventDetail,
 } from './components/Toast';
+import WelcomeDialog from './components/WelcomeDialog';
 import WindowsAppTitleBar from './components/window/WindowsAppTitleBar';
 import { defaultConfig, getProviderDisplayName, ShortcutAction } from './config';
 import { selectIsEnterpriseAccount } from './features/enterpriseAccount/selectors';
@@ -260,7 +261,7 @@ const App: React.FC = () => {
     authIsLoggedIn,
     authHasUser: Boolean(authUser),
     authSessionStatus,
-    enterpriseLoginHidden: enterpriseConfig?.ui?.login === 'hide',
+    enterpriseLoginHidden: !ENABLE_APP_LOGIN || enterpriseConfig?.ui?.login === 'hide',
     privacyAgreed,
     isNewUserOnboardingDismissed,
     isUpdateInteractionBlocked: false,
@@ -290,7 +291,7 @@ const App: React.FC = () => {
 
   useEffect(() => {
     if (!shouldShowNewUserOnboarding) return;
-    console.log('[Onboarding] showing first-run login');
+    console.log('[Onboarding] showing first-run agreement');
     reportOnboardingAction('guide_exposure', {
       source: 'first_run_gate',
     });
@@ -1071,7 +1072,7 @@ const App: React.FC = () => {
 
   const handleShowLogin = useCallback(() => {
     setRemoteControlGeneration(null);
-    if (enterpriseConfig?.ui?.login === 'hide') {
+    if (!ENABLE_APP_LOGIN || enterpriseConfig?.ui?.login === 'hide') {
       showToast(i18nService.t('remoteLoginUnavailable'));
       return;
     }
@@ -1542,6 +1543,7 @@ const App: React.FC = () => {
 
   useEffect(() => {
     const openBrowserSettings = () => handleShowSettings({ initialTab: 'browserWebAccess' });
+    const openModelSettings = () => handleShowSettings({ initialTab: SettingsTabId.Model });
     const openImSettings = () => handleShowSettings({ initialTab: SettingsTabId.Im });
     const openMemorySettings = (event: Event) => {
       const detail = (event as CustomEvent<{ agentId?: string }>).detail;
@@ -1555,12 +1557,14 @@ const App: React.FC = () => {
       setMainView(MainView.Skills);
     };
     window.addEventListener(BrowserPasskeyUiEvent.OpenBrowserSettings, openBrowserSettings);
+    window.addEventListener(AgentUiEvent.OpenModelSettings, openModelSettings);
     window.addEventListener(AgentUiEvent.OpenImSettings, openImSettings);
     window.addEventListener(AgentUiEvent.OpenMemorySettings, openMemorySettings);
     window.addEventListener(AgentUiEvent.OpenGlobalSkills, openGlobalSkills);
     window.addEventListener(AgentUiEvent.OpenSkillsMarketplace, openGlobalSkills);
     return () => {
       window.removeEventListener(BrowserPasskeyUiEvent.OpenBrowserSettings, openBrowserSettings);
+      window.removeEventListener(AgentUiEvent.OpenModelSettings, openModelSettings);
       window.removeEventListener(AgentUiEvent.OpenImSettings, openImSettings);
       window.removeEventListener(AgentUiEvent.OpenMemorySettings, openMemorySettings);
       window.removeEventListener(AgentUiEvent.OpenGlobalSkills, openGlobalSkills);
@@ -1908,11 +1912,11 @@ const App: React.FC = () => {
         <LegacyHistorySyncModal onOpenTask={handleOpenLegacyTask} />
       </>}
       <LaunchAdModal
-        enabled={privacyAgreed === true && !isOverlayActive}
+        enabled={ENABLE_APP_LOGIN && privacyAgreed === true && !isOverlayActive}
         onBlockingChange={setIsLaunchAdBlocking}
       />
       <StartupCreditCampaign
-        enabled={privacyAgreed === true && !isEnterpriseAccount}
+        enabled={ENABLE_APP_LOGIN && privacyAgreed === true && !isEnterpriseAccount}
         deferred={isLaunchAdBlocking}
       />
       <DailyCheckInCelebrationHost />
@@ -1944,7 +1948,8 @@ const App: React.FC = () => {
           taskFilter={taskFilter}
           onTaskFilterChange={handleTaskFilterChange}
           onWidthChange={setSidebarWidth}
-          hideLogin={enterpriseConfig?.ui?.login === 'hide'}
+          hideAdBanner={!ENABLE_APP_LOGIN}
+          hideLogin={!ENABLE_APP_LOGIN || enterpriseConfig?.ui?.login === 'hide'}
         />
         <div className="flex-1 min-w-0">
           {/* The main area meets the sidebar edge to edge (no inset card
@@ -2021,7 +2026,9 @@ const App: React.FC = () => {
           </div>
         </div>
         {shouldShowNewUserOnboarding && (
-          <FirstRunLoginIntroduction onContinueAsGuest={handleFirstRunGuest} />
+          ENABLE_APP_LOGIN
+            ? <FirstRunLoginIntroduction onContinueAsGuest={handleFirstRunGuest} />
+            : <WelcomeDialog onContinue={handleFirstRunGuest} />
         )}
       </div>
 

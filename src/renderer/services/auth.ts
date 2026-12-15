@@ -20,6 +20,7 @@ import {
 import type { ModelRuntimeProfile } from '@shared/providers/modelRuntimeProfiles';
 
 import type { EnterpriseAccountContext } from '../../shared/enterpriseAccount/types';
+import { ENABLE_APP_LOGIN } from '../../shared/featureFlags';
 import { parseModelPresetId, parseModelPresetPreference } from '../../shared/modelPresets/constants';
 import { parseContextWindowOptions } from '../../shared/providers/modelContextWindow';
 import {
@@ -524,6 +525,10 @@ class AuthService {
     // Clean up any existing listeners to prevent stacking on repeated init()
     this.destroy();
 
+    if (!ENABLE_APP_LOGIN) {
+      this.clearAuthenticatedAccountState();
+      return;
+    }
     store.dispatch(setAuthLoading(true));
 
     // Listen for OAuth callback from protocol handler
@@ -632,6 +637,7 @@ class AuthService {
    * Initiate login (opens system browser).
    */
   async login(): Promise<AuthLoginResult> {
+    if (!ENABLE_APP_LOGIN) return { success: false, reason: AuthLoginFailureReason.Cancelled };
     const replacesAttempt = browserLoginSession.getSnapshot() !== null || browserLoginSession.isCancelled();
     const attemptId = ++this.loginAttemptSequence;
     writeAuthRendererLog('info', `login attempt ${attemptId} started`);
@@ -1336,6 +1342,7 @@ class AuthService {
    * Recover account data after connectivity changes or an explicit retry.
    */
   recoverAccount(): Promise<void> {
+    if (!ENABLE_APP_LOGIN) return Promise.resolve();
     return this.recovery.request();
   }
 
@@ -1387,6 +1394,7 @@ class AuthService {
    * first-attempt/background-retry contract as loadServerModels.
    */
   private loadPublicPricingCatalogModels(): Promise<boolean> {
+    if (!ENABLE_APP_LOGIN) return Promise.resolve(false);
     const requestSnapshot = store.getState().auth;
     if (requestSnapshot.isLoggedIn || requestSnapshot.ownerAccountKey) {
       return Promise.resolve(false);

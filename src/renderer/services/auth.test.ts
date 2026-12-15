@@ -27,6 +27,12 @@ import { browserLoginSession, BrowserLoginStatus } from './browserLoginSession';
 import { getPortalLoginUrl } from './endpoints';
 import { i18nService } from './i18n';
 
+// Exercise account builds independently of the local edition's release switch.
+vi.mock('../../shared/featureFlags', async importOriginal => ({
+  ...await importOriginal<typeof import('../../shared/featureFlags')>(),
+  ENABLE_APP_LOGIN: true,
+}));
+
 afterEach(() => {
   authService.destroy();
   browserLoginSession.clear();

@@ -1,3 +1,4 @@
+import { ENABLE_APP_LOGIN } from '@shared/featureFlags';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { i18nService } from '@/services/i18n';
@@ -48,9 +49,9 @@ const ArtifactSubscriptionPromptDialog = ({
   const titleId = useId();
   const descriptionId = useId();
   const copyKeys = getArtifactSubscriptionPromptCopyKeys(feature, reason);
-  const isEnterpriseUnavailable =
-    reason === ArtifactSubscriptionBlockReason.EnterpriseUnavailable;
-  const isLoginRequired = reason === ArtifactSubscriptionBlockReason.LoginRequired;
+  const accountUnavailable = !ENABLE_APP_LOGIN && reason === ArtifactSubscriptionBlockReason.LoginRequired;
+  const isEnterpriseUnavailable = accountUnavailable || reason === ArtifactSubscriptionBlockReason.EnterpriseUnavailable;
+  const isLoginRequired = ENABLE_APP_LOGIN && reason === ArtifactSubscriptionBlockReason.LoginRequired;
   const resourcePolicy = feature === ArtifactSubscriptionFeature.Share
     ? trialPolicy?.file
     : trialPolicy?.site;
@@ -152,13 +153,13 @@ const ArtifactSubscriptionPromptDialog = ({
         {!isLoginRequired ? (
           <>
             <h2 id={titleId} className="pr-10 text-sm font-semibold text-foreground">
-              {i18nService.t(copyKeys.titleKey)}
+              {i18nService.t(accountUnavailable ? 'appName' : copyKeys.titleKey)}
             </h2>
             <div
               id={descriptionId}
               className="mt-3 whitespace-pre-wrap break-words text-sm leading-6 text-secondary"
             >
-              {i18nService.t(copyKeys.messageKey)}
+              {i18nService.t(accountUnavailable ? 'accountFeatureUnavailable' : copyKeys.messageKey)}
             </div>
             <div className="mt-4 flex justify-end">
               <button

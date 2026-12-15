@@ -1,4 +1,5 @@
 import { SpeakerWaveIcon, StopIcon } from '@heroicons/react/24/outline';
+import { ENABLE_APP_LOGIN } from '@shared/featureFlags';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useSelector } from 'react-redux';
 
@@ -30,6 +31,7 @@ export default function MessageSpeechButton({ messageId, content, className }: M
       setChecked({ content, speakable });
     }, 250);
   }, [messageId, content, known, checked]);
+  if (!ENABLE_APP_LOGIN) return null;
   if (!(known ?? (checked?.content === content && checked.speakable))) return null;
   const active = playback.messageId === messageId && isSpeechActive(playback.status);
   const loading = active && playback.status === SpeechStatus.Loading;

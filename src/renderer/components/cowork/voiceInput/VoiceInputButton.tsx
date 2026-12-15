@@ -1,3 +1,4 @@
+import { ENABLE_APP_LOGIN } from '@shared/featureFlags';
 import React from 'react';
 
 import { i18nService } from '../../../services/i18n';
@@ -24,6 +25,7 @@ const VoiceInputButton: React.FC<VoiceInputButtonProps> = ({
   isRecognizing,
   onClick,
 }) => {
+  if (!ENABLE_APP_LOGIN) return null;
   const loginRequired = !isLoggedIn;
   const unavailable = disabled;
   const buttonDisabled = !isRecording && (unavailable || isRecognizing);

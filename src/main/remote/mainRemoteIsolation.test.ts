@@ -7,7 +7,7 @@ import vm from 'vm';
 
 import { AuthRefreshFailureKind, AuthSessionStatus } from '../../shared/auth/constants';
 import { formatLlmTraceparent } from '../../shared/cowork/llmTurnUsage';
-import { ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC } from '../../shared/featureFlags';
+import { ENABLE_APP_LOGIN, ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC } from '../../shared/featureFlags';
 import { RemoteHistoryRestore, RemoteInitializationFailure } from '../../shared/remote/constants';
 import { AuthSessionRequestError } from '../libs/authSessionManager';
 import {
@@ -76,7 +76,7 @@ it.each([false, true])('does not recover or register inaccessible turn usage (pe
 });
 
 it('enables saved opt-ins and manual bridge requests when the release switch is on and blocks them when off', () => {
-  expect(ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC).toBe(true);
+  expect(ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC).toBe(ENABLE_APP_LOGIN);
   const source = fs.readFileSync(path.join(__dirname, '..', 'main.ts'), 'utf8');
   const owner = { userId: '42', scopeKey: 'personal' };
   const functions = source.slice(source.indexOf('  const isCloudSyncEnabledForOwner ='), source.indexOf('  const initializeRemoteBridgeOnce ='))
@@ -119,7 +119,7 @@ it('enables saved opt-ins and manual bridge requests when the release switch is 
   expect(disabled.readPreference).not.toHaveBeenCalled();
   expect(disabled.ensure).not.toHaveBeenCalled();
 
-  const enabled = runScenario(ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC);
+  const enabled = runScenario(true);
   expect(enabled.result).toMatchObject({ syncEnabled: true, start: true, intent: { enabled: true, remoteControlEnabled: true } });
   expect(() => enabled.result.connect()).not.toThrow();
   expect(enabled.readPreference).toHaveBeenCalledTimes(2);

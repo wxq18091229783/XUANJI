@@ -1,3 +1,4 @@
+import { ENABLE_APP_LOGIN } from '@shared/featureFlags';
 import { useEffect, useRef, useState } from 'react';
 
 import {
@@ -29,7 +30,14 @@ interface SelectionLoginRequiredProps {
  * Says what signing in unlocks and keeps the card open through the browser sign-in, so the request
  * continues once the user is back. Uses the same portal resolution and callback flow as the main window.
  */
-export default function SelectionLoginRequired({ source, tool, feature, contextId, resume, translationQuota }: SelectionLoginRequiredProps) {
+export default function SelectionLoginRequired(props: SelectionLoginRequiredProps) {
+  if (!ENABLE_APP_LOGIN) {
+    return <p className="sel-login-text" role="status">{t('accountFeatureUnavailable')}</p>;
+  }
+  return <SelectionLoginPrompt {...props} />;
+}
+
+function SelectionLoginPrompt({ source, tool, feature, contextId, resume, translationQuota }: SelectionLoginRequiredProps) {
   const [opening, setOpening] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const [failed, setFailed] = useState(false);

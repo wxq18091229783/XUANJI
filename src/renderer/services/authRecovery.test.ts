@@ -7,6 +7,12 @@ import { setLoggedOut } from '../store/slices/authSlice';
 import { clearServerModels } from '../store/slices/modelSlice';
 import { authService } from './auth';
 
+// Exercise account builds independently of the local edition's release switch.
+vi.mock('../../shared/featureFlags', async importOriginal => ({
+  ...await importOriginal<typeof import('../../shared/featureFlags')>(),
+  ENABLE_APP_LOGIN: true,
+}));
+
 vi.mock('./logReporter', async importOriginal => ({
   ...await importOriginal<typeof import('./logReporter')>(),
   reportYdAnalyzer: vi.fn(),

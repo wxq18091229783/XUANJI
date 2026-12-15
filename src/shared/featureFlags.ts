@@ -15,5 +15,8 @@ export const ENABLE_OPENCLAW_SKILL_SYNC = false;
  */
 export const ENABLE_EXPERT_PLAZA_UI = true;
 
+/** This build uses local workspaces and user-configured model providers. */
+export const ENABLE_APP_LOGIN = false;
+
 /** Release switch for account cloud sync and phone access, including saved opt-ins. */
-export const ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC = true;
+export const ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC = ENABLE_APP_LOGIN;

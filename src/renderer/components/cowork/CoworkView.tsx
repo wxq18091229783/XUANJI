@@ -1,5 +1,6 @@
 import { ArrowPathIcon, ExclamationTriangleIcon } from '@heroicons/react/24/outline';
 import type { CoworkBrowserAnnotationMessageBatch } from '@shared/cowork/browserAnnotations';
+import { ENABLE_APP_LOGIN } from '@shared/featureFlags';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 
@@ -973,7 +974,7 @@ const CoworkView: React.FC<CoworkViewProps> = ({
             )}
           </div>
           <div className="non-draggable flex min-w-0 items-center">
-            {!isEnterpriseAccount && startupCreditEntry.available && (
+            {ENABLE_APP_LOGIN && !isEnterpriseAccount && startupCreditEntry.available && (
               <button
                 type="button"
                 onClick={() => openStartupCreditCampaign()}
@@ -991,11 +992,11 @@ const CoworkView: React.FC<CoworkViewProps> = ({
               </button>
             )}
             <DailyCheckInHeaderEntry
-              enabled={!isEnterpriseAccount}
+              enabled={ENABLE_APP_LOGIN && !isEnterpriseAccount}
               suppressed={!startupCreditEntry.resolved
                 || startupCreditEntry.available}
             />
-            <HomeCreditsBadge />
+            {ENABLE_APP_LOGIN && <HomeCreditsBadge />}
           </div>
         </div>
       )}

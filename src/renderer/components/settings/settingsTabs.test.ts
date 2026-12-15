@@ -83,11 +83,11 @@ describe('settings sidebar tab order', () => {
     ]);
   });
 
-  test('shows remote devices tab unless hidden by enterprise ui', () => {
+  test('only shows remote devices when the build and enterprise policy allow it', () => {
     const enabledTabs = filterVisibleSettingsTabs(tabsByKey);
-    expect(enabledTabs.map((tab) => tab.key)).toContain(SettingsTabId.RemoteDevices);
-    expect(enabledTabs.findIndex((tab) => tab.key === SettingsTabId.RemoteDevices))
-      .toBe(enabledTabs.findIndex((tab) => tab.key === SettingsTabId.Im) + 1);
+    const remoteIndex = enabledTabs.findIndex((tab) => tab.key === SettingsTabId.RemoteDevices);
+    const imIndex = enabledTabs.findIndex((tab) => tab.key === SettingsTabId.Im);
+    expect(remoteIndex).toBe(ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC ? imIndex + 1 : -1);
 
     const hiddenByEnterprise = filterVisibleSettingsTabs(
       tabsByKey,
