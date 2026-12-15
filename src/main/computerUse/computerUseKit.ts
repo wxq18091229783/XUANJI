@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 
 import {
+  COMPUTER_USE_KIT_ICON_URL,
   ComputerUseKitBundle,
   ComputerUseKitBundleIntegrity,
   ComputerUseKitId,
@@ -28,7 +29,6 @@ const SKILL_FILE_NAME = 'SKILL.md';
 const SKILL_STATE_KEY = 'skills_state';
 const COMPUTER_USE_RESOURCE_DIR = 'computer-use';
 const KIT_ARCHIVE_ENV = 'LOBSTER_COMPUTER_USE_KIT_ARCHIVE';
-const COMPUTER_USE_KIT_ICON_URL = 'https://ydhardwarecommon.nosdn.127.net/c0c9390a70b99645de82a673a66d5ae1.png';
 const COMPUTER_USE_MCP_REF = {
   id: ComputerUseKitId.BuiltIn,
   name: 'Computer Use',
@@ -56,6 +56,7 @@ const ComputerUseKitBundlesByRuntimeTarget = {
   [ComputerUseRuntimeTarget.MacArm64]: MAC_OS_KIT_BUNDLE,
   [ComputerUseRuntimeTarget.MacX64]: MAC_OS_KIT_BUNDLE,
   [ComputerUseRuntimeTarget.WindowsX64]: {
+    archiveName: 'computer-use-skill-win-x64.zip',
     bundle: ComputerUseKitBundle.WindowsX64,
     sha256: ComputerUseKitBundleIntegrity.WindowsX64.Sha256,
     sizeBytes: ComputerUseKitBundleIntegrity.WindowsX64.SizeBytes,

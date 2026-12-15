@@ -122,6 +122,15 @@ interface AgentAvatarIconProps {
   expertFallback?: boolean;
 }
 
+const bundledImages = import.meta.glob<string>('../../assets/bundled-experts/*.webp', {
+  eager: true, import: 'default',
+});
+
+function resolveAvatarSource(url: string): string {
+  const file = /^https:\/\/ydhardwarecommon\.nosdn\.127\.net\/([a-f0-9]{32}\.webp)$/.exec(url)?.[1];
+  return file ? bundledImages[`../../assets/bundled-experts/${file}`] ?? url : url;
+}
+
 const AgentAvatarIcon: React.FC<AgentAvatarIconProps> = ({
   value,
   className = 'h-10 w-10',
@@ -146,7 +155,7 @@ const AgentAvatarIcon: React.FC<AgentAvatarIconProps> = ({
   };
 
   if (imageUrl && failedImage !== imageUrl) {
-    return <img src={imageUrl} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
+    return <img src={resolveAvatarSource(imageUrl)} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
       onError={() => setFailedImage(imageUrl)} className={`inline-block shrink-0 rounded-full object-cover ${className}`} />;
   }
 

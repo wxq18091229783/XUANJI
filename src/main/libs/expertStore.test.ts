@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { isRemoteExpertImageKey } from '../../shared/agent/avatar';
 import { createExpertCatalogFixture } from '../../shared/agent/expertCatalogFixture';
+import bundledExperts from './bundledExperts.json';
 import { ExpertStore } from './expertStore';
 
 const TEST_ENDPOINT = 'https://api-overmind.youdao.com/openapi/get/luna/hardware/lobsterai/test/expert-store';
@@ -37,6 +38,20 @@ function remote(version = 'fixture.1', icons?: string[]) {
 }
 
 describe('expert store delivery and cache', () => {
+  test('serves the built-in plaza on first launch without waiting for the network', async () => {
+    const fetchText = vi.fn(async () => { throw new Error('offline'); });
+    const store = new ExpertStore({
+      getEndpoint: () => PROD_ENDPOINT, cacheDirectory: directory, fetchText, bundledCatalog: bundledExperts,
+    });
+    const initial = await store.getCatalog();
+    expect(fetchText).not.toHaveBeenCalled();
+    expect(initial.experts).toHaveLength(30);
+    expect(initial.categories).toHaveLength(6);
+    await vi.waitFor(() => expect(fetchText).toHaveBeenCalledOnce());
+    expect(await store.getCatalog()).toEqual(initial);
+    expect(await readdir(directory)).toEqual([]);
+  });
+
   test('indexes exact static CDN URLs, shares plaza loads and notifies only on effective changes', async () => {
     const samePathDifferentSpelling = AVATAR_URL.replace('/5b', '/%35b');
     const unsafe = [

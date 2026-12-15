@@ -462,6 +462,7 @@ import {
 import type { BrowserAnnotationAssetIdentity, SaveBrowserAnnotationAssetInput } from './libs/browserAnnotationAssetStore';
 import { BrowserAnnotationAssetStore } from './libs/browserAnnotationAssetStore';
 import { migrateBrowserDisplayMode } from './libs/browserDisplayModeMigration';
+import bundledExperts from './libs/bundledExperts.json';
 import { getResourceAnalyticsSalt } from './libs/capabilityUsage';
 import {
   clearServerModelMetadata,
@@ -3158,6 +3159,7 @@ const getExpertStore = (): ExpertStore => {
   if (!expertStore) {
     expertStore = new ExpertStore({
       getEndpoint: getExpertStoreUrl,
+      bundledCatalog: bundledExperts,
       cacheDirectory: path.join(app.getPath('userData'), 'expert-store'),
       onRemoteAvatarKeysChanged: () => remoteBridge?.agentCatalogChanged(),
       onLoad: fields => { void getMainLogReporter().report({ action: LogReporterAction.ExpertJourney,

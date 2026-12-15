@@ -49,6 +49,7 @@ interface CachedCatalog {
 interface ExpertStoreOptions {
   getEndpoint: () => string;
   cacheDirectory: string;
+  bundledCatalog?: unknown;
   fetchText?: typeof fetchExpertStoreText;
   now?: () => number;
   onLoad?: (fields: UsageParams) => void;
@@ -111,10 +112,20 @@ export class ExpertStore {
       entry = { refreshAfter: 0 };
       this.entries.set(endpoint, entry);
     }
-    if (entry.pending) return entry.pending;
+    // Serve the packaged snapshot immediately, even on a first launch without a network.
+    // Never mark it as a downloaded manifest or persist it in an endpoint's cache.
+    if (!entry.catalog && this.options.bundledCatalog) {
+      this.setCatalog(endpoint, entry, parseExpertCatalog(this.options.bundledCatalog));
+    }
+    const local = this.options.bundledCatalog && entry.catalog ? entry.catalog : undefined;
+    if (entry.pending) return local ? Promise.resolve(local) : entry.pending;
     if (entry.catalog && entry.refreshAfter > this.now()) return Promise.resolve(entry.catalog);
     const activeEntry = entry;
     activeEntry.pending = this.load(endpoint, activeEntry).finally(() => { activeEntry.pending = undefined; });
+    if (local) {
+      void activeEntry.pending.catch(error => console.warn('[ExpertStore] Background refresh failed:', error));
+      return Promise.resolve(local);
+    }
     return activeEntry.pending;
   }
 

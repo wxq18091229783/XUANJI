@@ -28,6 +28,8 @@ resources/PortableGit-*.7z.exe
 resources/python-win/
 resources/python-*.zip
 resources/computer-use/*.zip
+!resources/computer-use/computer-use-skill-win-x64.zip
+!resources/computer-use/lobsterai-computer-use-runtime-win-x64-1.0.7.zip
 
 # SKILLs runtime files
 SKILLs/**/.connection

@@ -1,6 +1,8 @@
 import { ASK_USER_QUESTION_TIMEOUT_MS } from '../cowork/constants';
 import type { LocalizedText } from '../kit/constants';
 
+export const COMPUTER_USE_KIT_ICON_URL = 'https://ydhardwarecommon.nosdn.127.net/c0c9390a70b99645de82a673a66d5ae1.png';
+
 export const ComputerUseKitId = {
   BuiltIn: 'computer-use',
 } as const;

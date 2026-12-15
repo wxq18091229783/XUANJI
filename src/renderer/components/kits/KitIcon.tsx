@@ -1,5 +1,7 @@
+import { COMPUTER_USE_KIT_ICON_URL } from '@shared/computerUse/constants';
 import React, { useState } from 'react';
 
+import computerUseIcon from '../../assets/bundled-experts/computer-use.png';
 import SidebarKitsIcon from '../icons/SidebarKitsIcon';
 
 interface KitIconProps {
@@ -16,7 +18,8 @@ const KitIcon: React.FC<KitIconProps> = ({
   fallbackIconClassName = 'h-1/2 w-1/2',
 }) => {
   const [imageFailed, setImageFailed] = useState(false);
-  const normalizedIcon = icon?.trim();
+  const normalizedIcon = icon === COMPUTER_USE_KIT_ICON_URL
+    ? computerUseIcon : icon?.trim();
 
   if (normalizedIcon && !imageFailed) {
     return (

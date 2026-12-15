@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { net } from 'electron';
+import { net, session } from 'electron';
 import fs from 'fs';
 import path from 'path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -187,7 +187,7 @@ function restoreComputerUseDescriptors(): void {
   }
 }
 
-function setProcessTarget(target: typeof MAC_RUNTIME): void {
+function setProcessTarget(target: Pick<typeof process, 'platform' | 'arch'>): void {
   Object.defineProperty(process, 'platform', { value: target.platform });
   Object.defineProperty(process, 'arch', { value: target.arch });
 }
@@ -228,7 +228,7 @@ function makeDeps(sequence: string[]): {
   return { deps, skillManager, storeData, syncOpenClawConfig };
 }
 
-async function installComputerUseKit(): Promise<{
+async function installComputerUseKit(bundleUrl: ComputerUseKitBundle = ComputerUseKitBundle.MacOS, version: string = MAC_RUNTIME.version): Promise<{
   deps: KitHandlerDeps;
   result: unknown;
   sequence: string[];
@@ -244,7 +244,7 @@ async function installComputerUseKit(): Promise<{
   expect(handler).toBeDefined();
 
   const result = await handler?.(undefined, {
-    bundleUrl: ComputerUseKitBundle.MacOS,
+    bundleUrl,
     connectors: [],
     kitId: ComputerUseKitId.BuiltIn,
     mcpServers: [{ id: ComputerUseKitId.BuiltIn, name: 'Computer Use' }],
@@ -255,7 +255,7 @@ async function installComputerUseKit(): Promise<{
       },
     ],
     skillListIds: [ComputerUseSkillId.BuiltIn],
-    version: MAC_RUNTIME.version,
+    version,
   });
 
   return {
@@ -329,6 +329,21 @@ afterEach(() => {
 });
 
 describe('registerKitHandlers Computer Use integration', () => {
+  test('installs the shipped Windows x64 skill and runtime with no network or prior cache', async () => {
+    const runtime = ComputerUseRuntimes[ComputerUseRuntimeTarget.WindowsX64];
+    setProcessTarget(runtime);
+    vi.stubEnv('LOBSTER_COMPUTER_USE_RUNTIME_ARCHIVE', '');
+    vi.stubEnv('LOBSTER_COMPUTER_USE_KIT_ARCHIVE', '');
+    const { result, storeData } = await installComputerUseKit(ComputerUseKitBundle.WindowsX64, runtime.version);
+    expect(result).toEqual({ success: true, skillIds: [ComputerUseSkillId.BuiltIn] });
+    expect(inspectComputerUseRuntime().status).toBe(ComputerUseRuntimeStatus.Installed);
+    expect(storeData[KitStoreKey.Installed]).toMatchObject({
+      [ComputerUseKitId.BuiltIn]: { version: runtime.version },
+    });
+    expect(session.defaultSession.fetch).not.toHaveBeenCalled();
+    expect(net.fetch).not.toHaveBeenCalled();
+  });
+
   generatedMacComputerUseTest('installs Computer Use skill, runtime, kit record, and syncs OpenClaw after state is ready', async () => {
     const {
       result,
