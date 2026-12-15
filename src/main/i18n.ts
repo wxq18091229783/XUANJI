@@ -26,6 +26,8 @@ export type LanguageType = 'zh' | 'en';
 
 const translations: Record<LanguageType, Record<string, string>> = {
   zh: {
+    appName: '璇玑',
+    appTagline: '个人智能助理',
     coworkEditRepeatedFailure: '相同的编辑已连续失败，本轮已暂停。请核对文件中的目标文字，然后在对话中继续。',
     coworkEditNoProgress: '文件反复回到了相同状态，本轮编辑已暂停。请查看当前文件，在对话中说明还需修改的部分后继续。',
     coworkOutputNoProgress: '模型续写时再次达到输出上限，仍未生成答复，本轮已停止。',
@@ -101,12 +103,12 @@ const translations: Record<LanguageType, Record<string, string>> = {
     remoteLocalStorageUnavailable: '无法访问本机远程凭据文件，请检查文件权限和磁盘后重新检查。',
     remoteInitializationUnavailable: '本机远程模块未能初始化，请重新检查或联系技术支持。',
     ...messageEditTranslations.zh,
-    mcpOAuthPageBrand: 'LobsterAI',
+    mcpOAuthPageBrand: '璇玑',
     mcpOAuthPageContext: '连接器授权',
     mcpQichachaTitle: '连接企查查',
     mcpQichachaDenied: '企查查未授予访问权限，请重新连接。',
     mcpQichachaSuccess: '企查查授权成功',
-    mcpQichachaSuccessHint: '现在可以回到 LobsterAI 查询企业数据。',
+    mcpQichachaSuccessHint: '现在可以回到璇玑查询企业数据。',
     mcpQichachaCloseNow: '立即关闭',
     mcpQichachaAutoClose: '{seconds} 秒后自动关闭',
     mcpQichachaClosed: '企查查连接尚未完成。请重新连接，并等待授权窗口自动关闭。',
@@ -118,7 +120,7 @@ const translations: Record<LanguageType, Record<string, string>> = {
     wecomScanIncomplete: '扫码授权未完成，请重试。',
     mcpNotionOAuthPageTitle: '已收到 Notion 授权',
     mcpNotionOAuthPageClose: '你可以关闭此页，',
-    mcpNotionOAuthPageReturn: '返回 LobsterAI 查看连接状态。',
+    mcpNotionOAuthPageReturn: '返回璇玑查看连接状态。',
     modelPresetBalanced: '快速',
     modelPresetUltimate: '旗舰',
     modelPresetPricingHint: '按候选模型权重选择，当前会话保持固定。实际积分按底层模型扣费。',
@@ -168,15 +170,15 @@ const translations: Record<LanguageType, Record<string, string>> = {
     openClawLoopbackBlocked: '本机连接自检失败（{code}），已暂停启动 AI 引擎。',
 
     // Tray menu
-    trayShowWindow: '打开 LobsterAI',
+    trayShowWindow: '打开璇玑',
     trayNewTask: '新建任务',
     trayViewCompletedTask: '查看完成的任务',
-    trayCompletedTaskTooltip: 'LobsterAI - {count} 个任务已完成',
+    trayCompletedTaskTooltip: '璇玑 - {count} 个任务已完成',
     traySettings: '设置',
     trayQuit: '退出',
 
     // Quit confirmation (native dialog shown on user-initiated quit)
-    appQuitConfirmTitle: '退出 LobsterAI？',
+    appQuitConfirmTitle: '退出璇玑？',
     appQuitConfirmDetail: '退出后，定时任务和 IM 回复将暂停。',
     appQuitConfirmUnsafeMarkdown: '有文档修改尚未保存，也尚未备份。退出后这些修改将丢失。请取消退出，返回文档保存修改。',
     appQuitConfirmQuit: '退出',
@@ -642,6 +644,8 @@ const translations: Record<LanguageType, Record<string, string>> = {
     'enterprise.updateBlocked': '版本更新由企业统一管理',
   },
   en: {
+    appName: 'XUANJI',
+    appTagline: 'PERSONAL AI ASSISTANT',
     coworkEditRepeatedFailure: 'The same edit failed repeatedly, so this turn was paused. Check the target text and send a message to continue.',
     coworkEditNoProgress: 'Edits repeatedly returned the file to the same state, so this turn was paused. Review the file and describe the remaining changes to continue.',
     coworkOutputNoProgress: 'The model reached the output limit again while continuing. This turn stopped without an answer.',
@@ -717,12 +721,12 @@ const translations: Record<LanguageType, Record<string, string>> = {
     remoteLocalStorageUnavailable: 'Local remote credential files cannot be accessed. Check file permissions and disk access, then check again.',
     remoteInitializationUnavailable: 'The local remote module could not initialize. Check again or contact support.',
     ...messageEditTranslations.en,
-    mcpOAuthPageBrand: 'LobsterAI',
+    mcpOAuthPageBrand: 'XUANJI',
     mcpOAuthPageContext: 'Connector authorization',
     mcpQichachaTitle: 'Connect Qichacha',
     mcpQichachaDenied: 'Qichacha did not grant access. Please connect again.',
     mcpQichachaSuccess: 'Qichacha authorized',
-    mcpQichachaSuccessHint: 'Return to LobsterAI to look up company information.',
+    mcpQichachaSuccessHint: 'Return to XUANJI to look up company information.',
     mcpQichachaCloseNow: 'Close now',
     mcpQichachaAutoClose: 'Closing in {seconds} s',
     mcpQichachaClosed: 'The Qichacha connection is incomplete. Connect again and wait for the authorization window to close automatically.',
@@ -734,7 +738,7 @@ const translations: Record<LanguageType, Record<string, string>> = {
     wecomScanIncomplete: 'QR authorization did not complete. Please try again.',
     mcpNotionOAuthPageTitle: 'Notion authorization received',
     mcpNotionOAuthPageClose: 'You can close this tab',
-    mcpNotionOAuthPageReturn: 'and return to LobsterAI to check the connection status.',
+    mcpNotionOAuthPageReturn: 'and return to XUANJI to check the connection status.',
     modelPresetBalanced: 'Fast',
     modelPresetUltimate: 'Flagship',
     modelPresetPricingHint: 'Weighted model selection stays fixed for this conversation. Credits are charged at the underlying model rate.',
@@ -784,15 +788,15 @@ const translations: Record<LanguageType, Record<string, string>> = {
     openClawLoopbackBlocked: 'Local connection self-test failed ({code}). AI engine startup is paused.',
 
     // Tray menu
-    trayShowWindow: 'Open LobsterAI',
+    trayShowWindow: 'Open XUANJI',
     trayNewTask: 'New Task',
     trayViewCompletedTask: 'View Completed Task',
-    trayCompletedTaskTooltip: 'LobsterAI - {count} completed task(s)',
+    trayCompletedTaskTooltip: 'XUANJI - {count} completed task(s)',
     traySettings: 'Settings',
     trayQuit: 'Quit',
 
     // Quit confirmation (native dialog shown on user-initiated quit)
-    appQuitConfirmTitle: 'Quit LobsterAI?',
+    appQuitConfirmTitle: 'Quit XUANJI?',
     appQuitConfirmDetail: 'Quitting pauses scheduled tasks and IM replies.',
     appQuitConfirmUnsafeMarkdown: 'Some document changes have not been saved or backed up. Quitting will lose these changes. Cancel and return to the document to save your changes.',
     appQuitConfirmQuit: 'Quit',

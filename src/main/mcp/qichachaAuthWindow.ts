@@ -53,6 +53,7 @@ async function showSuccess(win: BrowserWindow): Promise<void> {
     await win.loadFile(path.join(assets, 'oauth/qichacha-success.html'), {
       query: {
         language: getLanguage() === 'zh' ? 'zh-CN' : 'en',
+        brand: t('appName'),
         title: t('mcpQichachaSuccess'),
         hint: t('mcpQichachaSuccessHint'),
         closeLabel: t('mcpQichachaCloseNow'),

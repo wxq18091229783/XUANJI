@@ -3,6 +3,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test, vi } from 'vitest';
 
+import xuanjiIconUrl from '../../assets/agent-avatars/xuanji.svg';
 import { i18nService } from '../../services/i18n';
 import AgentAvatarIcon from '../agent/AgentAvatarIcon';
 import AgentTaskRow from './AgentTaskRow';
@@ -145,7 +146,7 @@ test('agent header reveals trailing actions when hovering tasks in its section w
   expect(html).not.toContain('group-focus-within:');
 });
 
-test('AgentAvatar preserves each agent icon type at filtered task-row size with unique gradient IDs', () => {
+test('AgentAvatar preserves each agent icon type at filtered task-row size and uses the same monochrome mark for both main avatar formats', () => {
   const customDataHtml = renderToStaticMarkup(
     React.createElement(AgentAvatar, {
       agent: makeAgent({ id: 'data-query', icon: 'agent-avatar-svg:data' }),
@@ -189,24 +190,15 @@ test('AgentAvatar preserves each agent icon type at filtered task-row size with 
   expect(presetImageHtml).toContain(`src="${presetImageUrl}"`);
   expect(presetImageHtml).toContain('h-3.5 w-3.5');
 
-  const multipleDefaultHtml = renderToStaticMarkup(
-    React.createElement(
-      React.Fragment,
-      null,
+  for (const icon of ['', 'agent-avatar-svg:lobster']) {
+    const html = renderToStaticMarkup(
       React.createElement(AgentAvatar, {
-        agent: makeAgent({ id: AgentId.Main, icon: '' }),
+        agent: makeAgent({ id: AgentId.Main, icon }),
         className: 'h-3.5 w-3.5',
       }),
-      React.createElement(AgentAvatar, {
-        agent: makeAgent({ id: AgentId.Main, icon: '' }),
-        className: 'h-3.5 w-3.5',
-      }),
-    ),
-  );
-  const gradientIds = Array.from(
-    multipleDefaultHtml.matchAll(/<linearGradient id="([^"]+)"/g),
-    (match) => match[1],
-  );
-  expect(gradientIds).toHaveLength(2);
-  expect(gradientIds[0]).not.toBe(gradientIds[1]);
+    );
+    expect(html).toContain(xuanjiIconUrl.replace(/'/g, '&#x27;'));
+    expect(html).toContain('background-color:currentColor');
+    expect(html).toContain('h-3.5 w-3.5');
+  }
 });

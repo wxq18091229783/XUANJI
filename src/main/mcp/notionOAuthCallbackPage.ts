@@ -15,14 +15,14 @@ export async function renderNotionOAuthCallbackPage(): Promise<string> {
     const assets = path.join(app.getAppPath(), app.isPackaged ? 'dist' : 'public');
     const [template, brandIcon, notionIcon] = await Promise.all([
       readFile(path.join(assets, 'oauth/notion-callback.html'), 'utf8'),
-      readFile(path.join(assets, 'oauth/lobsterai.webp'), 'base64'),
+      readFile(path.join(assets, 'logo.png'), 'base64'),
       readFile(path.join(assets, 'connector-icons/notion-oauth.png'), 'base64'),
     ]);
     const values: Record<string, string> = {
       title, language, closePage, returnToApp, space,
       brand: t('mcpOAuthPageBrand'),
       context: t('mcpOAuthPageContext'),
-      brandIcon: `data:image/webp;base64,${brandIcon}`,
+      brandIcon: `data:image/png;base64,${brandIcon}`,
       notionIcon: `data:image/png;base64,${notionIcon}`,
     };
     return template.replace(/\{\{(\w+)\}\}/g, (_, key: string) => values[key]);

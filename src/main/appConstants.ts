@@ -1,3 +1,5 @@
+// Stable storage and backup identity; keep separate from the visible brand.
+export const APP_DISPLAY_NAME = '璇玑';
 export const APP_NAME = 'LobsterAI';
 export const APP_ID = 'lobsterai';
 export const APP_USER_MODEL_ID = 'com.lobsterai.app';

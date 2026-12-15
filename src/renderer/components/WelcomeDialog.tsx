@@ -76,7 +76,7 @@ const WelcomeDialog: React.FC<WelcomeDialogProps> = ({
           </div>
           <img
             src="logo.png"
-            alt="LobsterAI"
+            alt={i18nService.t('appName')}
             width={72}
             height={72}
             className="relative rounded-2xl select-none"

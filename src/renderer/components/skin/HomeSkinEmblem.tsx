@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 
+import { i18nService } from '@/services/i18n';
+
 import { SkinAssetSlot } from '../../../shared/skin/constants';
 import { useSkinAsset } from '../../providers/SkinProvider';
 
@@ -24,7 +26,7 @@ const HomeSkinEmblem: React.FC<HomeSkinEmblemProps> = ({ className, onlyWhenCust
   return (
     <img
       src={shouldUseSkinAsset ? assetUrl ?? 'logo.png' : 'logo.png'}
-      alt="LobsterAI"
+      alt={i18nService.t('appName')}
       draggable={false}
       onError={() => {
         if (assetUrl) setFailedUrl(assetUrl);

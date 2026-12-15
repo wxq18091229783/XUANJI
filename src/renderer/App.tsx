@@ -8,7 +8,6 @@ import { AppIpcChannel, type OpenSettingsRequest, OpenSettingsTab } from '../sha
 import {
   APP_UPDATE_HEARTBEAT_INTERVAL_MS,
   APP_UPDATE_POLL_INTERVAL_MS,
-  type AppUpdateInfo,
   type AppUpdateRuntimeState,
   AppUpdateStatus,
   isManualDownloadUrl,
@@ -1245,10 +1244,6 @@ const App: React.FC = () => {
     setShowUpdateModal(true);
   }, [appUpdateState.source, appUpdateState.status, updateInfo]);
 
-  const handleUpdateFound = useCallback((_info: AppUpdateInfo) => {
-    setShowUpdateModal(true);
-  }, []);
-
   const installReadyUpdate = useCallback(async () => {
     if (!updateInfo) return;
 
@@ -2193,7 +2188,6 @@ const App: React.FC = () => {
                 initialMemoryAgentId={settingsOptions.initialMemoryAgentId}
                 initialTabRequestId={settingsOptions.requestId}
                 notice={settingsOptions.notice}
-                onUpdateFound={handleUpdateFound}
                 enterpriseConfig={enterpriseConfig}
               />
             </SkinProvider>
@@ -2423,7 +2417,6 @@ const App: React.FC = () => {
           initialMemoryAgentId={settingsOptions.initialMemoryAgentId}
           initialTabRequestId={settingsOptions.requestId}
           notice={settingsOptions.notice}
-          onUpdateFound={handleUpdateFound}
           enterpriseConfig={enterpriseConfig}
         />
       )}

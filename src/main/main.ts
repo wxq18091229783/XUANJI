@@ -281,7 +281,7 @@ import { type ShellGetBrowserAppsInput, ShellIpc, ShellOpenFailureReason } from 
 import { CoreSkillId } from '../shared/skills/constants';
 import { isUrlOnDomain } from '../shared/url/hostname';
 import { AgentManager } from './agentManager';
-import { APP_NAME, APP_USER_MODEL_ID, DB_FILENAME } from './appConstants';
+import { APP_DISPLAY_NAME, APP_NAME, APP_USER_MODEL_ID, DB_FILENAME } from './appConstants';
 import {
   createLocalFileProtocolResponse,
   getLocalFileProtocolPath,
@@ -880,8 +880,8 @@ const gwDiagTs = (): string => {
 };
 
 // Configure the app identity before any OS-level surfaces are created.
-app.name = APP_NAME;
-app.setName(APP_NAME);
+app.name = APP_DISPLAY_NAME;
+app.setName(APP_DISPLAY_NAME);
 if (process.platform === 'win32') {
   // Electron creates a Start Menu shortcut for notifications, so dev must not share the installed app's identity.
   app.setAppUserModelId(app.isPackaged ? APP_USER_MODEL_ID : `${APP_USER_MODEL_ID}.dev`);
@@ -16219,7 +16219,7 @@ if (!gotTheLock) {
       ...initialWindowBounds,
       minWidth: MIN_APP_WINDOW_WIDTH,
       minHeight: MIN_APP_WINDOW_HEIGHT,
-      title: APP_NAME,
+      title: APP_DISPLAY_NAME,
       icon: getAppIconPath(),
       ...(isMac
         ? {
@@ -16256,6 +16256,12 @@ if (!gotTheLock) {
       enableLargerThanScreen: false,
     });
     const createdMainWindow = mainWindow;
+    if (process.platform === 'win32') {
+      createdMainWindow.setAppDetails({
+        appId: app.isPackaged ? APP_USER_MODEL_ID : `${APP_USER_MODEL_ID}.dev`,
+        appIconPath: getAppIconPath(),
+      });
+    }
 
     // 设置 macOS Dock 图标（开发模式下 Electron 默认图标不是应用 Logo）
     if (isMac && isDev) {
