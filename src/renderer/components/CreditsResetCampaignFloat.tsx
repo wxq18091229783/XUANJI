@@ -5,10 +5,7 @@ import { getPortalCreditsResetActivityUrl } from '../services/endpoints';
 import { i18nService } from '../services/i18n';
 import { RootState } from '../store';
 
-type CampaignKind = 'reset' | 'promo';
-
 interface CampaignCandidate {
-  kind: CampaignKind;
   campaignCode?: string;
   expiresAt?: string;
   storageKey: string;
@@ -19,8 +16,8 @@ const todayKey = () => {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 };
 
-const storageKeyFor = (userKey: string, kind: CampaignKind, campaignCode?: string) => (
-  `credits_reset_campaign_manual_dismissed.${userKey}.${kind}.${campaignCode ?? 'legacy'}.${todayKey()}`
+const storageKeyFor = (userKey: string, campaignCode?: string) => (
+  `credits_reset_campaign_manual_dismissed.${userKey}.reset.${campaignCode ?? 'legacy'}.${todayKey()}`
 );
 
 const formatExpiry = (expiresAt?: string): string => {
@@ -61,21 +58,11 @@ const CreditsResetCampaignFloat: React.FC = () => {
       : (profileSummary.availableResetCount ?? 0) > 0
         ? [{ campaignCode: status.campaignCode, expiresAt: status.endAt }]
         : [];
-    if (entitlements.length > 0) {
-      return entitlements.map((entitlement) => ({
-        kind: 'reset' as const,
-        campaignCode: entitlement.campaignCode,
-        expiresAt: entitlement.expiresAt,
-        storageKey: storageKeyFor(userKey, 'reset', entitlement.campaignCode),
-      }));
-    }
-    if ((profileSummary.availablePromoSubscriptionCount ?? 0) > 0) {
-      return [{
-        kind: 'promo',
-        storageKey: storageKeyFor(userKey, 'promo', status.campaignCode),
-      }];
-    }
-    return [];
+    return entitlements.map((entitlement) => ({
+      campaignCode: entitlement.campaignCode,
+      expiresAt: entitlement.expiresAt,
+      storageKey: storageKeyFor(userKey, entitlement.campaignCode),
+    }));
   }, [profileSummary, userKey]);
 
   const candidateKey = candidates.map((candidate) => candidate.storageKey).join('|');
@@ -95,19 +82,13 @@ const CreditsResetCampaignFloat: React.FC = () => {
 
   const openActivity = async () => {
     await window.electron.shell.openExternal(
-      getPortalCreditsResetActivityUrl(candidate.kind === 'reset' ? candidate.campaignCode : undefined),
+      getPortalCreditsResetActivityUrl(candidate.campaignCode),
     );
   };
 
-  const title = i18nService.t(candidate.kind === 'reset'
-    ? 'authCreditsResetFloatTitle'
-    : 'authPromoSubscriptionFloatTitle');
-  const desc = candidate.kind === 'reset'
-    ? i18nService.t('authCreditsResetFloatDescWithExpiry').replace('{date}', formatExpiry(candidate.expiresAt))
-    : i18nService.t('authPromoSubscriptionFloatDesc');
-  const action = i18nService.t(candidate.kind === 'reset'
-    ? 'authCreditsResetFloatAction'
-    : 'authPromoSubscriptionFloatAction');
+  const title = i18nService.t('authCreditsResetFloatTitle');
+  const desc = i18nService.t('authCreditsResetFloatDescWithExpiry').replace('{date}', formatExpiry(candidate.expiresAt));
+  const action = i18nService.t('authCreditsResetFloatAction');
 
   return (
     <div className="relative z-20 mt-16 inline-flex max-w-[calc(100vw-2rem)] items-center gap-8 rounded-lg border border-border bg-surface py-4 pl-5 pr-14 shadow-popover">

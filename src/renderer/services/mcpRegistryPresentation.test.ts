@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 
-import { NeteaseMail } from '../../shared/neteaseMail/constants';
-import { neteaseMailEntry, qichachaEntry, selectMarketplaceRegistry } from '../data/mcpRegistry';
+import { connectorRegistry } from '../data/mcpRegistry';
+import { getConnectorDisplayName, isAvailableConnector, OPEN_METADATA_SERVER_NAME, openMetadataEntry } from '../data/openMetadata';
 import type { McpRegistryEntry, McpServerConfig } from '../types/mcp';
 import { McpRegistryEntryKind } from '../types/mcp';
 import {
@@ -39,44 +39,14 @@ function server(id: string, registryId?: string): McpServerConfig {
   };
 }
 
-describe('curated connector marketplace', () => {
-  test('puts NetEase Mail before the eight bundled providers for a legacy catalog', () => {
-    expect(selectMarketplaceRegistry().map(entry => entry.id)).toEqual([
-      NeteaseMail.RegistryId, 'tdx', 'connector-wecom', 'connector-feishu', 'connector-dingtalk', 'connector-github', 'notion-oauth', 'pkulaw', 'baidu-drive',
-    ]);
-    expect(selectMarketplaceRegistry(undefined, true)[3]).toBe(qichachaEntry);
-    expect(selectMarketplaceRegistry([])).toEqual([]);
-  });
-
-  test('applies listing switches and stable numeric order to all providers in either environment', () => {
-    const feishu = { id: 'connector-feishu', name: 'Feishu', transportType: 'skill', category: 'productivity' };
-    const mail = { id: NeteaseMail.RegistryId, sortOrder: 20 };
-    const qcc = { id: qichachaEntry.id, name: 'QCC', transportType: 'http', category: 'data-api', sortOrder: 5 };
-    for (const testMode of [true, false]) {
-      expect(selectMarketplaceRegistry([feishu, mail, qcc], testMode)).toEqual([
-        qichachaEntry, neteaseMailEntry, expect.objectContaining({ id: feishu.id }),
-      ]);
-      expect(selectMarketplaceRegistry([mail, { ...qcc, sortOrder: 20 }], testMode)).toEqual([neteaseMailEntry, qichachaEntry]);
-      expect(selectMarketplaceRegistry([mail, qcc, feishu].map(entry => ({ ...entry, enabled: false })), testMode)).toEqual([]);
-      expect(selectMarketplaceRegistry([{ ...feishu, enabled: true }], testMode).map(entry => entry.id)).toEqual([feishu.id]);
-    }
-    expect(selectMarketplaceRegistry([feishu], true).map(entry => entry.id)).toEqual([neteaseMailEntry.id, feishu.id, qichachaEntry.id]);
-  });
-
-  test('keeps only supported providers in published order and uses their bundled icons', () => {
-    const feishu = { id: 'connector-feishu', name: 'Feishu', category: 'productivity', transportType: 'skill', icon: 'old.png' };
-    const github = { ...feishu, id: 'connector-github', name: 'GitHub' };
-    const retired = { ...feishu, id: 'tavily', transportType: 'stdio' };
-    const mail = { ...feishu, id: NeteaseMail.RegistryId, transportType: 'http' };
-    const result = selectMarketplaceRegistry([github, retired, mail, feishu, github]);
-    expect(result[0]).toMatchObject({
-      transportType: 'http', connector: { auth: 'oauth', url: 'https://api.githubcopilot.com/mcp/' },
-    });
-    expect(result.map(entry => [entry.id, entry.icon])).toEqual([
-      ['connector-github', 'connector-icons/connector-github.png'],
-      [NeteaseMail.RegistryId, 'connector-icons/netease-mail.png'],
-      ['connector-feishu', 'connector-icons/connector-feishu.png'],
-    ]);
+describe('local connector catalog', () => {
+  test('only offers Jingwei and uses its new name for previously installed servers', () => {
+    expect(connectorRegistry).toEqual([openMetadataEntry]);
+    expect(getConnectorDisplayName({ registryId: openMetadataEntry.id, name: OPEN_METADATA_SERVER_NAME })).toBe('经纬');
+    expect(isAvailableConnector(server('old', 'other-provider'))).toBe(false);
+    expect(isAvailableConnector(server('current', openMetadataEntry.id))).toBe(true);
+    expect(isAvailableConnector(server('custom'))).toBe(true);
+    expect(getConnectorDisplayName(server('custom'))).toBe('custom');
   });
 });
 

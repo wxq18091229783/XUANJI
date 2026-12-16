@@ -5,15 +5,8 @@ import {
   type McpToolDiscoveryRequest,
   type McpToolDiscoveryResult,
 } from '../../shared/mcp/toolDiscovery';
-import { selectMarketplaceRegistry } from '../data/mcpRegistry';
-import { McpMarketplaceCategoryInfo, McpRegistryEntry, McpServerConfig, McpServerFormData } from '../types/mcp';
-import { isTestModeEnabled } from './endpoints';
+import { McpServerConfig, McpServerFormData } from '../types/mcp';
 import { LogReporterAction, reportYdAnalyzer } from './logReporter';
-import {
-  readMcpMarketplaceCache,
-  shouldCacheMcpMarketplaceResult,
-  writeMcpMarketplaceCache,
-} from './mcpMarketplaceCache';
 import { readOptionalMcpStatus } from './mcpStatus';
 
 function getMcpAnalyticsSource(server: McpServerConfig): string {
@@ -273,40 +266,6 @@ class McpService {
     return this.servers.find(s => s.id === id);
   }
 
-  async fetchMarketplace(): Promise<{
-    registry: McpRegistryEntry[];
-    categories: McpMarketplaceCategoryInfo[];
-  } | null> {
-    const requestedTestMode = isTestModeEnabled();
-    try {
-      const result = await window.electron.mcp.fetchMarketplace();
-      if (result.success && result.data) {
-        if (shouldCacheMcpMarketplaceResult(result.source)) {
-          writeMcpMarketplaceCache(window.localStorage, requestedTestMode, result.data);
-        }
-        const registry = selectMarketplaceRegistry(result.data.featuredConnectors, requestedTestMode);
-        return { registry, categories: result.data.categories };
-      }
-      return null;
-    } catch (error) {
-      console.error('Failed to fetch MCP marketplace:', error);
-      return null;
-    }
-  }
-
-  /** Cached copy of the last fetch for the active environment, already converted; null on first run. */
-  getCachedMarketplace(): {
-    registry: McpRegistryEntry[];
-    categories: McpMarketplaceCategoryInfo[];
-  } | null {
-    const testMode = isTestModeEnabled();
-    const cached = readMcpMarketplaceCache(window.localStorage, testMode);
-    if (!cached) return null;
-    return {
-      registry: selectMarketplaceRegistry(cached.featuredConnectors, testMode),
-      categories: cached.categories,
-    };
-  }
 }
 
 export const mcpService = new McpService();

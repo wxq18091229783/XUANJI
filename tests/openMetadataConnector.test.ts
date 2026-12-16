@@ -7,7 +7,7 @@ import { ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { expect, test } from 'vitest';
 
 import { discoverMcpTools } from '../src/main/mcp/mcpToolDiscovery';
-import { openMetadataEntry, withOpenMetadata } from '../src/renderer/data/openMetadata';
+import { openMetadataEntry } from '../src/renderer/data/openMetadata';
 import { buildRegistryRemoteServerData, getRegistryInstallDefaults } from '../src/renderer/services/mcpMarketplaceInstall';
 import { getEditableEndpointField, getRegistryEntryEndpointSummary, getRegistryEntryRequiredKeyCount } from '../src/renderer/services/mcpRegistryPresentation';
 import { isMcpToolAllowed } from '../src/renderer/services/mcpToolFilter';
@@ -15,11 +15,8 @@ import { getInitialMcpTokenValues } from '../src/shared/mcp/marketplace';
 
 const initial = getInitialMcpTokenValues(openMetadataEntry.connector!.tokenSchema!);
 
-test('local connector survives empty catalogs and cannot be redirected by a published entry', () => {
-  const duplicate = { ...openMetadataEntry, connector: { url: 'https://example.org/mcp' } };
-  const other = { ...duplicate, id: 'other' };
-  expect(withOpenMetadata([])).toEqual([openMetadataEntry]);
-  expect(withOpenMetadata([other, duplicate])).toEqual([openMetadataEntry, other]);
+test('Jingwei keeps the existing registry ID and editable local endpoint', () => {
+  expect(openMetadataEntry).toMatchObject({ id: 'openmetadata', name: '经纬', icon: 'connector-icons/jingwei.png' });
   expect(getEditableEndpointField(openMetadataEntry)?.defaultValue).toBe('http://127.0.0.1:8585/mcp');
   expect(getRegistryEntryRequiredKeyCount(openMetadataEntry)).toBe(1);
   expect(getRegistryEntryEndpointSummary(openMetadataEntry)).toBe('127.0.0.1:8585');

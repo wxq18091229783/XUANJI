@@ -38,11 +38,8 @@ import {
   canClaimStartupCredit,
   clearPendingStartupCreditClaim,
   createStartupCreditIdempotencyKey,
-  dismissStartupCreditAutoPopup,
   formatStartupCreditAmount,
   isActiveStartupCreditContext,
-  isStartupCreditAutoDismissed,
-  isStartupCreditAutoPopupActive,
   isStartupCreditContext,
   isStartupCreditDescriptor,
   readPendingStartupCreditClaim,
@@ -81,8 +78,6 @@ interface CampaignPosterLoadState {
 
 interface StartupCreditCampaignProps {
   enabled?: boolean;
-  /** Hold the modal back while another startup pop-up (the launch ad) is open. */
-  deferred?: boolean;
 }
 
 const preloadStartupCreditPoster = (url: string): Promise<boolean> => {
@@ -164,7 +159,6 @@ const reportClaimFailure = (
 
 const StartupCreditCampaign: React.FC<StartupCreditCampaignProps> = ({
   enabled = true,
-  deferred = false,
 }) => {
   const {
     isLoggedIn,
@@ -193,9 +187,8 @@ const StartupCreditCampaign: React.FC<StartupCreditCampaignProps> = ({
   const loadRequestRef = useRef(0);
   const continuationInFlightRef = useRef(false);
   const actionInFlightRef = useRef(false);
-  const modalOpenRef = useRef(false);
   const offerSourceRef = useRef<StartupCreditCampaignSourceType>(
-    StartupCreditCampaignSource.AutoPopup,
+    StartupCreditCampaignSource.HomeNewConversation,
   );
   const exposureReportedRef = useRef(false);
   const exposureStartedAtRef = useRef<number | null>(null);
@@ -211,14 +204,11 @@ const StartupCreditCampaign: React.FC<StartupCreditCampaignProps> = ({
     setResult(null);
     setFailureMessage('');
     setModalView(CampaignModalView.Offer);
-    modalOpenRef.current = true;
     setModalOpen(true);
   }, []);
 
-  const applySnapshot = useCallback((
-    next: StartupCreditSnapshot | null,
-    autoOpen: boolean,
-  ): void => {
+  // Loading an offer updates the manual entry only. Login and background refresh never open it.
+  const applySnapshot = useCallback((next: StartupCreditSnapshot | null): void => {
     snapshotRef.current = next;
     if (!mountedRef.current) return;
     setSnapshot(next);
@@ -226,23 +216,10 @@ const StartupCreditCampaign: React.FC<StartupCreditCampaignProps> = ({
       ? { available: true, label: next.descriptor.cardTitle }
       : null);
     if (!next) {
-      modalOpenRef.current = false;
       exposureStartedAtRef.current = null;
       setModalOpen(false);
-      return;
     }
-    if (!autoOpen || next.context.state.claimed) return;
-    if (!isStartupCreditAutoPopupActive(next.descriptor) || modalOpenRef.current) {
-      return;
-    }
-    if (isStartupCreditAutoDismissed(
-      localStorage,
-      next.descriptor.activityCode,
-    )) {
-      return;
-    }
-    openOffer(StartupCreditCampaignSource.AutoPopup);
-  }, [openOffer]);
+  }, []);
 
   const fetchCurrentSnapshot = useCallback(async (
     retryRevision = true,
@@ -276,12 +253,10 @@ const StartupCreditCampaign: React.FC<StartupCreditCampaignProps> = ({
     return { descriptor, context: context.data };
   }, []);
 
-  const load = useCallback(async (
-    autoOpen: boolean,
-  ): Promise<StartupCreditSnapshot | null> => {
+  const load = useCallback(async (): Promise<StartupCreditSnapshot | null> => {
     const requestId = ++loadRequestRef.current;
     if (!enabled) {
-      applySnapshot(null, false);
+      applySnapshot(null);
       return null;
     }
     try {
@@ -289,12 +264,12 @@ const StartupCreditCampaign: React.FC<StartupCreditCampaignProps> = ({
       if (!mountedRef.current || loadRequestRef.current !== requestId) {
         return null;
       }
-      applySnapshot(next, autoOpen);
+      applySnapshot(next);
       return next;
     } catch (error) {
       if (mountedRef.current && loadRequestRef.current === requestId) {
         console.warn('[StartupCreditCampaign] failed to load activity:', error);
-        applySnapshot(null, false);
+        applySnapshot(null);
       }
       return null;
     }
@@ -309,7 +284,6 @@ const StartupCreditCampaign: React.FC<StartupCreditCampaignProps> = ({
     setResult(nextResult);
     setFailureMessage(message);
     setModalView(view);
-    modalOpenRef.current = true;
     setModalOpen(true);
   }, []);
 
@@ -344,7 +318,7 @@ const StartupCreditCampaign: React.FC<StartupCreditCampaignProps> = ({
             );
             clearPendingStartupCreditClaim(localStorage);
             const refreshed = await fetchCurrentSnapshot();
-            if (refreshed) applySnapshot(refreshed, false);
+            if (refreshed) applySnapshot(refreshed);
             showTerminalView(CampaignModalView.AlreadyClaimed, refreshed
               ? {
                   credits: refreshed.context.state.rewardCredits,
@@ -361,7 +335,7 @@ const StartupCreditCampaign: React.FC<StartupCreditCampaignProps> = ({
                 && refreshed.descriptor.activityCode
                   === current.descriptor.activityCode
                 && canClaimStartupCredit(refreshed.context)) {
-              applySnapshot(refreshed, false);
+              applySnapshot(refreshed);
               await execute(refreshed, false);
               return;
             }
@@ -376,7 +350,7 @@ const StartupCreditCampaign: React.FC<StartupCreditCampaignProps> = ({
               response.error || i18nService.t('startupCreditEndedDescription'),
             );
             clearPendingStartupCreditClaim(localStorage);
-            applySnapshot(null, false);
+            applySnapshot(null);
             showTerminalView(CampaignModalView.Ended);
             return;
           }
@@ -415,7 +389,7 @@ const StartupCreditCampaign: React.FC<StartupCreditCampaignProps> = ({
           descriptor: current.descriptor,
           context: data.context,
         };
-        applySnapshot(next, false);
+        applySnapshot(next);
         reportStartupCreditCampaignEvent(
           LogReporterAction.ActivityClaimSuccess,
           current.descriptor,
@@ -459,12 +433,12 @@ const StartupCreditCampaign: React.FC<StartupCreditCampaignProps> = ({
     if (continuationInFlightRef.current) return;
     const pending = readPendingStartupCreditClaim(localStorage);
     if (!pending) {
-      await load(true);
+      await load();
       return;
     }
     continuationInFlightRef.current = true;
     try {
-      const current = await load(false);
+      const current = await load();
       if (!current
           || current.descriptor.activityCode !== pending.activityCode) {
         clearPendingStartupCreditClaim(localStorage);
@@ -579,9 +553,7 @@ const StartupCreditCampaign: React.FC<StartupCreditCampaignProps> = ({
   useEffect(() => {
     if (!enabled) {
       loadRequestRef.current += 1;
-      applySnapshot(null, false);
-      modalOpenRef.current = false;
-      setModalOpen(false);
+      applySnapshot(null);
       return;
     }
     if (authLoading) return;
@@ -590,7 +562,7 @@ const StartupCreditCampaign: React.FC<StartupCreditCampaignProps> = ({
       void resumePendingClaim();
       return;
     }
-    void load(true);
+    void load();
   }, [
     applySnapshot,
     authIdentity,
@@ -604,7 +576,7 @@ const StartupCreditCampaign: React.FC<StartupCreditCampaignProps> = ({
   useEffect(() => {
     if (!enabled) return undefined;
     const handleOpen = async (event: Event) => {
-      const current = snapshotRef.current ?? await load(false);
+      const current = snapshotRef.current ?? await load();
       if (!current) {
         showToast(i18nService.t('startupCreditNotAvailable'));
         return;
@@ -638,19 +610,10 @@ const StartupCreditCampaign: React.FC<StartupCreditCampaignProps> = ({
   useEffect(() => {
     if (!snapshot) return undefined;
     const now = Date.now();
-    const nextBoundary = [
-      snapshot.descriptor.autoPopupStartAt,
-      snapshot.descriptor.autoPopupEndAt,
-      snapshot.descriptor.endAt,
-    ]
-      .map(value => Date.parse(value))
-      .filter(value => Number.isFinite(value) && value > now)
-      .sort((left, right) => left - right)[0];
-    const untilRefresh = nextBoundary === undefined
-      ? STARTUP_CREDIT_REFRESH_INTERVAL_MS
-      : Math.max(1_000, nextBoundary - now + 1_000);
+    const endAt = Date.parse(snapshot.descriptor.endAt);
+    const untilRefresh = endAt > now ? endAt - now + 1_000 : STARTUP_CREDIT_REFRESH_INTERVAL_MS;
     const timer = setTimeout(
-      () => void load(true),
+      () => void load(),
       Math.min(untilRefresh, STARTUP_CREDIT_REFRESH_INTERVAL_MS),
     );
     return () => clearTimeout(timer);
@@ -677,14 +640,9 @@ const StartupCreditCampaign: React.FC<StartupCreditCampaignProps> = ({
           },
         );
       }
-      dismissStartupCreditAutoPopup(
-        localStorage,
-        current.descriptor.activityCode,
-      );
     }
     exposureStartedAtRef.current = null;
     clearPendingStartupCreditClaim(localStorage);
-    modalOpenRef.current = false;
     setModalOpen(false);
   }, [modalView]);
 
@@ -769,7 +727,7 @@ const StartupCreditCampaign: React.FC<StartupCreditCampaignProps> = ({
   const handleRetry = useCallback(async () => {
     // Reload the slot before retrying so the main process can renew an
     // activity binding that became stale after a config or runtime refresh.
-    const current = await load(false);
+    const current = await load();
     if (!current) {
       showTerminalView(CampaignModalView.Ended);
       return;
@@ -810,15 +768,11 @@ const StartupCreditCampaign: React.FC<StartupCreditCampaignProps> = ({
       {
         source: offerSourceRef.current,
         popup_type: 'startup_credit_offer',
-        is_auto_popup: offerSourceRef.current
-          === StartupCreditCampaignSource.AutoPopup,
+        is_auto_popup: false,
         login_status: snapshot?.context.authenticated
           ? 'logged_in'
           : 'logged_out',
-        close_state: isStartupCreditAutoDismissed(
-          localStorage,
-          descriptor.activityCode,
-        ) ? 'dismissed' : 'open',
+        close_state: 'open',
       },
     );
   }, [
@@ -831,7 +785,7 @@ const StartupCreditCampaign: React.FC<StartupCreditCampaignProps> = ({
     snapshot?.context.authenticated,
   ]);
 
-  if (!enabled || deferred || !modalOpen || !gatewayReady || !posterReady) return null;
+  if (!enabled || !modalOpen || !gatewayReady || !posterReady) return null;
   if (!descriptor && (isOffer || isBusy || isSuccess || isAlreadyClaimed)) {
     return null;
   }

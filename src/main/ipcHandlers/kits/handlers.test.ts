@@ -220,7 +220,6 @@ function makeDeps(sequence: string[]): {
     return { success: true, changed: true };
   });
   const deps: KitHandlerDeps = {
-    getKitStoreUrl: () => 'https://example.invalid/kits.json',
     getSkillManager: () => skillManager as never,
     getStore: () => store as unknown as SqliteStore,
     syncOpenClawConfig,
@@ -284,39 +283,12 @@ describe('kit catalog availability', () => {
     return registeredHandlers.get(KitIpcChannel.FetchStore)!() as Promise<KitStoreResponse>;
   };
 
-  test('fetches the public catalog through Electron with a deadline and appends built-in kits', async () => {
-    vi.mocked(net.fetch).mockResolvedValue(new Response(JSON.stringify({
-      data: { value: { kits: [{ id: 'online-kit' }] } },
-    })));
-
+  test('returns only bundled kits without a network request', async () => {
     const result = await fetchStore();
     expect(result.success).toBe(true);
     expect(JSON.parse(result.data!).data.value.kits.map((kit: { id: string }) => kit.id))
-      .toEqual(['online-kit', SkinPackKitId.BuiltIn, ComputerUseKitId.BuiltIn]);
-    expect(net.fetch).toHaveBeenCalledWith('https://example.invalid/kits.json', {
-      signal: expect.any(AbortSignal),
-    });
-  });
-
-  test('returns built-in kits with an explicit failure when the request times out', async () => {
-    vi.mocked(net.fetch).mockRejectedValue(new Error('Request timeout'));
-
-    const result = await fetchStore();
-    expect(result).toMatchObject({ success: false, error: 'Request timeout' });
-    expect(JSON.parse(result.data!).data.value.kits.map((kit: { id: string }) => kit.id))
       .toEqual([SkinPackKitId.BuiltIn, ComputerUseKitId.BuiltIn]);
-  });
-
-  test('reports HTTP failures while keeping offline kits available', async () => {
-    vi.mocked(net.fetch).mockResolvedValue(new Response('Unavailable', { status: 503 }));
-    expect(await fetchStore()).toMatchObject({ success: false, error: 'HTTP 503' });
-  });
-
-  test('falls back to built-in kits if the server returns malformed JSON', async () => {
-    vi.mocked(net.fetch).mockResolvedValue(new Response('not JSON'));
-    const result = await fetchStore();
-    expect(result.success).toBe(false);
-    expect(JSON.parse(result.data!).data.value.kits).toHaveLength(2);
+    expect(net.fetch).not.toHaveBeenCalled();
   });
 });
 

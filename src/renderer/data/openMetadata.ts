@@ -1,13 +1,16 @@
 import { McpTokenFieldType } from '../../shared/mcp/marketplace';
-import type { McpRegistryEntry } from '../types/mcp';
+import type { McpRegistryEntry, McpServerConfig } from '../types/mcp';
 
 const endpoint = 'http://127.0.0.1:8585/mcp';
 const tokenField = 'OPENMETADATA_TOKEN';
 
+// Keep the server name stable for existing MCP tool references.
+export const OPEN_METADATA_SERVER_NAME = 'OpenMetadata';
+
 export const openMetadataEntry: McpRegistryEntry = {
   id: 'openmetadata',
-  name: 'OpenMetadata',
-  icon: 'connector-icons/openmetadata.svg',
+  name: '经纬',
+  icon: 'connector-icons/jingwei.png',
   descriptionKey: '',
   description_zh: '搜索数据资产，查看字段定义、负责人和上下游血缘，查询数据质量规则。',
   description_en: 'Find data assets, inspect columns and owners, trace lineage, and look up quality rules.',
@@ -19,8 +22,8 @@ export const openMetadataEntry: McpRegistryEntry = {
   connector: {
     url: '${MCP_URL}',
     tokenSchema: {
-      title: '连接 OpenMetadata',
-      title_en: 'Connect to OpenMetadata',
+      title: '连接经纬',
+      title_en: 'Connect to 经纬',
       description: '默认仅启用 5 个查询工具。建议使用只读账号的令牌，填写后点「加载工具列表」验证连接。',
       description_en: 'Five lookup tools are enabled by default. Use a read-only account and load the tool list to verify the connection.',
       fields: [
@@ -59,7 +62,10 @@ export const openMetadataEntry: McpRegistryEntry = {
   },
 };
 
-// Keep the endpoint and authorization template local, even for a matching remote ID.
-export function withOpenMetadata(entries: McpRegistryEntry[]): McpRegistryEntry[] {
-  return [openMetadataEntry, ...entries.filter(entry => entry.id !== openMetadataEntry.id)];
+export function isAvailableConnector(server: Pick<McpServerConfig, 'registryId'>): boolean {
+  return !server.registryId || server.registryId === openMetadataEntry.id;
+}
+
+export function getConnectorDisplayName(server: Pick<McpServerConfig, 'registryId' | 'name'>): string {
+  return server.registryId === openMetadataEntry.id ? openMetadataEntry.name : server.name;
 }

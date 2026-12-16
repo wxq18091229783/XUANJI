@@ -53,7 +53,8 @@ beforeEach(() => {
   userRoot = path.join(fixture.root, 'SKILLs');
   bundledRoot = path.join(fixture.root, 'app', 'SKILLs');
   emailConfigDir = path.join(fixture.root, EMAIL_SKILL_CONFIG_DIR_NAME);
-  kvStore = new Map<string, unknown>();
+  // Isolate skill sync tests from the default appearance kit unless explicitly requested.
+  kvStore = new Map<string, unknown>([[KitStoreKey.SkinPackUninstalled, true]]);
   saveState = vi.fn((key: string, value: unknown) => {
     kvStore.set(key, structuredClone(value));
   });
@@ -79,7 +80,13 @@ test('ships always-enabled core skills and opt-in connector skills and excludes 
   const config = JSON.parse(fs.readFileSync(path.join(root, 'skills.config.json'), 'utf8'));
   const expectedCoreIds = Object.values(CoreSkillId).sort();
   const connectorIds = ['baidu-drive', 'connector-dingtalk', 'connector-feishu', 'connector-github', 'connector-wecom', 'pkulaw'];
-  expect(Object.keys(config.defaults).sort()).toEqual([...expectedCoreIds, ...connectorIds].sort());
+  const optionalIds = ['playwright', 'create-plan', 'canvas-design'];
+  expect(Object.keys(config.defaults).sort()).toEqual([...expectedCoreIds, ...connectorIds, ...optionalIds].sort());
+  for (const id of optionalIds) {
+    expect(config.defaults[id].enabled).toBe(true);
+    expect(config.defaults[id].alwaysEnabled ?? false).toBe(false);
+    expect(fs.existsSync(path.join(root, id, 'SKILL.md'))).toBe(true);
+  }
 
   for (const id of expectedCoreIds) {
     expect(config.defaults[id]).toMatchObject({ enabled: true, alwaysEnabled: true });
@@ -451,6 +458,19 @@ test('importing a skill with a reserved core built-in ID auto-suffixes without s
     ['docx', true],
     ['docx-1', false],
   ]);
+});
+
+test('provisions the appearance kit alongside an existing custom skill on a default profile', () => {
+  kvStore.delete(KitStoreKey.SkinPackUninstalled);
+  const id = SkinPackSkillId.BuiltIn;
+  writeSkill(userRoot, id);
+  kvStore.set('skills_state', { [id]: { enabled: false } });
+  manager.syncBundledSkillsToUserData();
+  manager.syncBundledSkillsToUserData();
+  expect(manager.listSkills()).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id, enabled: true, description: expect.stringContaining('经纬') }),
+    expect.objectContaining({ id: id + '-1', enabled: false, description: 'test skill' }),
+  ]));
 });
 
 test('hides skin-creator from listSkills unless ai-skin-designer Kit is installed', () => {

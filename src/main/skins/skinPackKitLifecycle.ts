@@ -166,6 +166,7 @@ export function createSkinPackKitLifecycle(
       const installedMap = store.get<InstalledKitsMap>(KitStoreKey.Installed) ?? {};
       installedMap[SkinPackKitId.BuiltIn] = buildInstalledSkinPackKitRecord();
       store.set(KitStoreKey.Installed, installedMap);
+      store.set(KitStoreKey.SkinPackUninstalled, false);
 
       const syncResult = await deps.syncOpenClawConfig({
         reason: 'ai-skin-designer-kit-installed',
@@ -196,6 +197,7 @@ export function createSkinPackKitLifecycle(
     return withPausedSkillWatcher(async (skillManager) => {
       removeSkinCreatorSkillFromUserRoot(skillManager.getSkillsRoot(), store);
 
+      store.set(KitStoreKey.SkinPackUninstalled, true);
       delete installedMap[kitId];
       store.set(KitStoreKey.Installed, installedMap);
 

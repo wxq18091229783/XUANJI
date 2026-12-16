@@ -569,7 +569,6 @@ import {
   getExpertStoreUrl,
   getHtmlSharePublicBaseUrl,
   getImageCreationExamplesUrl,
-  getKitStoreUrl,
   getMcpMarketplaceUrl,
   getPortalTasksUrl,
   getPptCreationExamplesUrl,
@@ -10817,7 +10816,6 @@ if (!gotTheLock) {
   // Kits IPC handlers
   registerKitHandlers({
     getStore,
-    getKitStoreUrl,
     getSkillManager,
     syncOpenClawConfig,
   });

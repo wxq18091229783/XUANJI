@@ -8,9 +8,8 @@ import { McpAuthMode, McpOAuthErrorCode, McpOAuthState } from '../../../shared/m
 import { cliConnectorIds, type CliConnectProgress, CliConnectStage, isCliConnectorId, WECOM_CONNECTOR_ID } from '../../../shared/mcp/cliConnector';
 import { getQichachaServiceUrl, McpManagedConnection, McpManagedProvider, McpToolStatus, QICHACHA_SERVICES } from '../../../shared/mcp/constants';
 import { NeteaseMail } from '../../../shared/neteaseMail/constants';
-import { mcpCategories, neteaseMailEntry, selectMarketplaceRegistry, supportedMarketplaceEntries } from '../../data/mcpRegistry';
-import { withOpenMetadata } from '../../data/openMetadata';
-import { isTestModeEnabled } from '../../services/endpoints';
+import { connectorRegistry, neteaseMailEntry } from '../../data/mcpRegistry';
+import { isAvailableConnector } from '../../data/openMetadata';
 import { i18nService } from '../../services/i18n';
 import { mcpService } from '../../services/mcp';
 import { buildOAuthRegistryInstallData, isOAuthRegistryEntry } from '../../services/mcpMarketplaceInstall';
@@ -29,7 +28,7 @@ import { skillService } from '../../services/skill';
 import { type AppDispatch, RootState } from '../../store';
 import { checkCliConnection, cliLoginVerified, readWecomRecovery, setMcpServers } from '../../store/slices/mcpSlice';
 import { setSkills } from '../../store/slices/skillSlice';
-import { McpMarketplaceCategoryInfo,McpRegistryEntry, McpServerConfig, McpServerFormData } from '../../types/mcp';
+import { McpRegistryEntry, McpServerConfig, McpServerFormData } from '../../types/mcp';
 import {
   CARD_SECONDARY_PILL_CLASS,
   DETAIL_SECONDARY_PILL_CLASS,
@@ -133,21 +132,6 @@ type DetailTarget =
   | { kind: 'registryGroup'; registryId: string }
   | { kind: 'marketplace'; entryId: string };
 
-/** "All" leads and resolves via i18n; remote categories carry their own names. */
-const buildCategoryOptions = (
-  categories: McpMarketplaceCategoryInfo[],
-): Array<{ id: string; key: string; name_zh?: string; name_en?: string }> => [
-  { id: 'all', key: 'mcpCategoryAll' },
-  ...categories
-    .filter(category => category.id !== 'all')
-    .map(category => ({
-      id: category.id,
-      key: '',
-      name_zh: category.name_zh,
-      name_en: category.name_en,
-    })),
-];
-
 /** Match the skill cards and Expert Plaza's hover/focus actions. */
 const CARD_ACTION_REVEAL_CLASS =
   'invisible group-hover:visible group-focus-within:visible';
@@ -163,7 +147,7 @@ const MCP_DETAIL_ACTION_CLASS =
 
 const McpManager: React.FC<{ onReturnToTask?: (sessionId: string) => Promise<void> }> = ({ onReturnToTask }) => {
   const dispatch = useDispatch<AppDispatch>();
-  const servers = useSelector((state: RootState) => state.mcp.servers);
+  const servers = useSelector((state: RootState) => state.mcp.servers.filter(isAvailableConnector), shallowEqual);
   const wecomRecovery = useSelector((state: RootState) => state.mcp.wecomRecovery);
   const wecomRecoveryReadFailed = useSelector((state: RootState) => state.mcp.wecomRecoveryReadFailed);
   const readingWecomRecovery = useSelector((state: RootState) => Boolean(state.mcp.wecomRecoveryRequestId));
@@ -175,7 +159,6 @@ const McpManager: React.FC<{ onReturnToTask?: (sessionId: string) => Promise<voi
   const [serversLoaded, setServersLoaded] = useState(false);
 
   const [activeTab, setActiveTab] = useState<McpTab>(MCP_TAB_ORDER[0]);
-  const [selectedCategory, setSelectedCategory] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [actionError, setActionError] = useState('');
   const [pendingDelete, setPendingDelete] = useState<DeleteTarget | null>(null);
@@ -234,20 +217,6 @@ const McpManager: React.FC<{ onReturnToTask?: (sessionId: string) => Promise<voi
   }, []);
   useEffect(() => cancelConnectionAttempt, [cancelConnectionAttempt]);
   const [detailTarget, setDetailTarget] = useState<DetailTarget | null>(null);
-  const [initialCache] = useState(() => mcpService.getCachedMarketplace());
-  const [publishedRegistry, setPublishedRegistry] = useState<McpRegistryEntry[]>(() =>
-    initialCache?.registry ?? selectMarketplaceRegistry(undefined, isTestModeEnabled()),
-  );
-  const dynamicRegistry = useMemo(() => withOpenMetadata(publishedRegistry), [publishedRegistry]);
-  const installedRegistry = useMemo(() => {
-    const listedIds = new Set(dynamicRegistry.map(entry => entry.id));
-    return [...dynamicRegistry, ...supportedMarketplaceEntries.filter(entry => !listedIds.has(entry.id))];
-  }, [dynamicRegistry]);
-  const [dynamicCategories, setDynamicCategories] = useState<ReadonlyArray<{ id: string; key: string; name_zh?: string; name_en?: string }>>(() =>
-    initialCache ? buildCategoryOptions(initialCache.categories) : mcpCategories,
-  );
-  const activeCategory = activeTab === McpTab.Marketplace && dynamicCategories.some(category => category.id === selectedCategory)
-    ? selectedCategory : 'all';
   const enabledCliIds = useSelector((state: RootState) =>
     cliConnectorIds.filter(id => state.skill.skills.some(skill => skill.id === id && skill.enabled)), shallowEqual);
   const enabledSkills = useMemo(() => new Set<string>(enabledCliIds), [enabledCliIds]);
@@ -342,19 +311,6 @@ const McpManager: React.FC<{ onReturnToTask?: (sessionId: string) => Promise<voi
     });
   }, [dispatch, refreshOAuthStates]);
 
-  useEffect(() => {
-    let isActive = true;
-    const fetchMarketplace = async () => {
-      const result = await mcpService.fetchMarketplace();
-      if (!isActive) return;
-      if (!result) return;
-      setPublishedRegistry(result.registry);
-      setDynamicCategories(buildCategoryOptions(result.categories));
-    };
-    fetchMarketplace();
-    return () => { isActive = false; };
-  }, []);
-
   // Re-read OAuth state whenever the set of OAuth servers (or their identity) changes.
   const oauthServerSignature = useMemo(
     () => servers
@@ -418,15 +374,15 @@ const McpManager: React.FC<{ onReturnToTask?: (sessionId: string) => Promise<voi
 
   const getRegistryEntryForServer = useCallback((server: McpServerConfig): McpRegistryEntry | undefined => {
     if (server.registryId) {
-      return installedRegistry.find(entry => entry.id === server.registryId);
+      return connectorRegistry.find(entry => entry.id === server.registryId);
     }
     if (!server.isBuiltIn) return undefined;
-    return installedRegistry.find((entry) => (
+    return connectorRegistry.find((entry) => (
       entry.name.toLowerCase() === server.name.toLowerCase()
       && entry.transportType === server.transportType
       && entry.command === server.command
     ));
-  }, [installedRegistry]);
+  }, []);
 
   const getTransportSummary = (server: McpServerConfig): string => {
     if (server.transportType === 'stdio') {
@@ -495,8 +451,8 @@ const McpManager: React.FC<{ onReturnToTask?: (sessionId: string) => Promise<voi
   );
 
   const installedItems = useMemo(
-    () => buildInstalledMcpItems(servers, installedRegistry),
-    [installedRegistry, servers],
+    () => buildInstalledMcpItems(servers, connectorRegistry),
+    [servers],
   );
 
   const getRegistryGroupName = useCallback((item: RegistryGroupItem): string => {
@@ -553,21 +509,18 @@ const McpManager: React.FC<{ onReturnToTask?: (sessionId: string) => Promise<voi
     searchQuery,
   ]);
 
-  const registryForTab = activeTab === McpTab.Installed ? installedRegistry : dynamicRegistry;
   const filteredRegistry = useMemo(() => {
     const query = searchQuery.trim().replace(/\s+/g, ' ').toLowerCase();
-    let entries = activeCategory === 'all'
-      ? registryForTab
-      : registryForTab.filter(entry => entry.category === activeCategory);
+    let entries = connectorRegistry;
     if (query) {
       entries = entries.filter(e =>
         getRegistryEntryName(e).toLowerCase().includes(query)
-        || e.name.toLowerCase().includes(query)
+        || e.id.toLowerCase().includes(query)
         || getRegistryEntryDescription(e).toLowerCase().includes(query)
       );
     }
     return entries;
-  }, [searchQuery, activeCategory, registryForTab, getRegistryEntryDescription, getRegistryEntryName]);
+  }, [searchQuery, getRegistryEntryDescription, getRegistryEntryName]);
 
   const filteredCli = filteredRegistry.filter(entry => entry.transportType === 'skill' && installedCliIds.includes(entry.id));
   const installedResultCount = filteredInstalled.length + filteredCli.length;
@@ -582,7 +535,6 @@ const McpManager: React.FC<{ onReturnToTask?: (sessionId: string) => Promise<voi
       reportMcpAction('search', {
         source: 'mcp_manager',
         activeTab,
-        activeCategory,
         searchKeywordLength: query.length,
         resultCount,
       });
@@ -590,7 +542,6 @@ const McpManager: React.FC<{ onReturnToTask?: (sessionId: string) => Promise<voi
     return () => window.clearTimeout(timer);
   }, [
     activeTab,
-    activeCategory,
     installedResultCount,
     filteredRegistry.length,
     searchQuery,
@@ -676,7 +627,7 @@ const McpManager: React.FC<{ onReturnToTask?: (sessionId: string) => Promise<voi
       activeTab,
       ...getServerAnalyticsParams(server, getRegistryEntryForServer(server)),
     });
-    setPendingDelete({ kind: 'server', id: server.id, name: server.name, server });
+    setPendingDelete({ kind: 'server', id: server.id, name: getServerDisplayName(server), server });
   };
 
   const handleRequestDeleteRegistry = (
@@ -889,7 +840,6 @@ const McpManager: React.FC<{ onReturnToTask?: (sessionId: string) => Promise<voi
     reportMcpAction('marketplace_install_open', {
       source: 'mcp_manager',
       activeTab,
-      activeCategory,
       ...getRegistryAnalyticsParams(entry),
     });
     if (isOAuthRegistryEntry(entry)) {
@@ -952,7 +902,7 @@ const McpManager: React.FC<{ onReturnToTask?: (sessionId: string) => Promise<voi
     connectionAttempt.current = attempt;
     setActionError('');
     setConnectingRegistryId(entry.id);
-    const analytics = { source: 'mcp_manager', activeTab, activeCategory, ...getRegistryAnalyticsParams(entry) };
+    const analytics = { source: 'mcp_manager', activeTab, ...getRegistryAnalyticsParams(entry) };
     reportMcpAction('marketplace_install_open', analytics);
     try {
       const result = await mcpService.connectQichacha();
@@ -1231,16 +1181,6 @@ const McpManager: React.FC<{ onReturnToTask?: (sessionId: string) => Promise<voi
 
   const existingNames = useMemo(() => servers.map(s => s.name), [servers]);
 
-  const getCategoryLabel = (entry: McpRegistryEntry): string => {
-    const category = dynamicCategories.find(item => item.id === entry.category);
-    if (category) {
-      const localized = currentLanguage === 'zh' ? category.name_zh : category.name_en;
-      if (localized) return localized;
-      if (category.key) return i18nService.t(category.key);
-    }
-    return entry.categoryKey ? i18nService.t(entry.categoryKey) : entry.category;
-  };
-
   const openServerDetail = (server: McpServerConfig) => {
     if (server.registryId === NeteaseMail.RegistryId) { setIsMailConnectionOpen(true); return; }
     const entry = getRegistryEntryForServer(server);
@@ -1269,7 +1209,6 @@ const McpManager: React.FC<{ onReturnToTask?: (sessionId: string) => Promise<voi
     reportMcpAction('open_detail', {
       source: 'mcp_manager',
       activeTab,
-      activeCategory,
       ...getRegistryAnalyticsParams(entry),
     });
     setActionError('');
@@ -1581,12 +1520,11 @@ const McpManager: React.FC<{ onReturnToTask?: (sessionId: string) => Promise<voi
           : launchStatusLabel,
       });
     }
-    info.push({ label: i18nService.t('mcpDetailId'), value: server.id, mono: true });
+    info.push({ label: i18nService.t('mcpDetailId'), value: registryEntry ? displayName : server.id, mono: !registryEntry });
 
     return (
       <McpDetailModal
         title={displayName}
-        subtitle={displayName === server.name ? undefined : server.name}
         icon={registryEntry?.icon}
         description={getInstalledDescription(server)}
         stats={stats}
@@ -1688,8 +1626,8 @@ const McpManager: React.FC<{ onReturnToTask?: (sessionId: string) => Promise<voi
     );
   };
 
-  const installedCli = installedRegistry.filter(entry => entry.transportType === 'skill' && installedCliIds.includes(entry.id));
-  const progressEntry = cliProgress && installedRegistry.find(entry => entry.id === cliProgress.id);
+  const installedCli = connectorRegistry.filter(entry => entry.transportType === 'skill' && installedCliIds.includes(entry.id));
+  const progressEntry = cliProgress && connectorRegistry.find(entry => entry.id === cliProgress.id);
   const cliProgressMessage = cliProgress && i18nService.t(CLI_PROGRESS_LABELS[cliProgress.stage])
     .replace('{name}', progressEntry ? getRegistryEntryName(progressEntry) : cliProgress.id);
 
@@ -1772,7 +1710,7 @@ const McpManager: React.FC<{ onReturnToTask?: (sessionId: string) => Promise<voi
       .map(field => pickMcpConnectorText(currentLanguage, field.label, field.label_en))
       .join(', ');
     const stats: McpDetailStat[] = [
-      { label: i18nService.t('mcpDetailCategory'), value: getCategoryLabel(entry) },
+      { label: i18nService.t('mcpDetailCategory'), value: entry.categoryKey ? i18nService.t(entry.categoryKey) : entry.category },
       { label: i18nService.t('mcpDetailTransport'), value: entry.transportType },
       ...(requiredKeyCount > 0
         ? [{
@@ -1815,7 +1753,7 @@ const McpManager: React.FC<{ onReturnToTask?: (sessionId: string) => Promise<voi
         mono: true,
       });
     }
-    info.push({ label: i18nService.t('mcpDetailId'), value: entry.id, mono: true });
+    info.push({ label: i18nService.t('mcpDetailId'), value: getRegistryEntryName(entry) });
 
     return (
       <McpDetailModal
@@ -1877,7 +1815,7 @@ const McpManager: React.FC<{ onReturnToTask?: (sessionId: string) => Promise<voi
       if (group?.registryEntry && isQichachaRegistryEntry(group.registryEntry)) return renderMarketplaceDetail(group.registryEntry);
       return group ? renderRegistryGroupDetail(group) : null;
     }
-    const entry = registryForTab.find(item => item.id === detailTarget.entryId);
+    const entry = connectorRegistry.find(item => item.id === detailTarget.entryId);
     return entry ? renderMarketplaceDetail(entry) : null;
   };
 
@@ -1914,7 +1852,6 @@ const McpManager: React.FC<{ onReturnToTask?: (sessionId: string) => Promise<voi
                   reportMcpAction('clear_search', {
                     source: 'mcp_manager',
                     activeTab,
-                    activeCategory,
                     searchKeywordLength: searchQuery.trim().length,
                     resultCount: activeTab === McpTab.Marketplace
                       ? filteredRegistry.length
@@ -1942,7 +1879,7 @@ const McpManager: React.FC<{ onReturnToTask?: (sessionId: string) => Promise<voi
         <div className="flex items-center border-b border-border">
           {MCP_TAB_ORDER.map(tab => {
             const selected = activeTab === tab;
-            const count = tab === McpTab.Marketplace ? dynamicRegistry.length : installedItems.length + installedCli.length;
+            const count = tab === McpTab.Marketplace ? connectorRegistry.length : installedItems.length + installedCli.length;
             return (
               <button
                 key={tab}
@@ -1967,35 +1904,6 @@ const McpManager: React.FC<{ onReturnToTask?: (sessionId: string) => Promise<voi
           })}
         </div>
 
-        {activeTab === McpTab.Marketplace && (
-          <div role="group" aria-label={i18nService.t('mcpDetailCategory')} className="flex flex-wrap items-center gap-2 py-1">
-            {dynamicCategories.map(category => (
-              <button
-                key={category.id}
-                type="button"
-                aria-pressed={activeCategory === category.id}
-                onClick={() => {
-                  reportMcpAction('category_change', {
-                    source: 'mcp_manager',
-                    activeTab,
-                    activeCategory,
-                    targetCategory: category.id,
-                    resultCount: filteredRegistry.length,
-                  });
-                  setSelectedCategory(category.id);
-                }}
-                className={`h-9 shrink-0 whitespace-nowrap rounded-lg px-3.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/50 ${
-                  activeCategory === category.id
-                    ? 'bg-surface-raised font-semibold text-foreground'
-                    : 'text-secondary hover:bg-surface-raised hover:text-foreground'
-                }`}
-              >
-                {(currentLanguage === 'zh' ? category.name_zh : category.name_en)
-                  || (category.key ? i18nService.t(category.key) : category.id)}
-              </button>
-            ))}
-          </div>
-        )}
       </div>
 
       <div className="[container-type:inline-size]">

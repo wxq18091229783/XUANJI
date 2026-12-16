@@ -12,6 +12,7 @@ import {
 } from '../../../shared/mcp/marketplace';
 import type { McpToolDiscoveryRequest } from '../../../shared/mcp/toolDiscovery';
 import { McpUrlValidationError, normalizeMcpServerUrlInput } from '../../../shared/mcp/url';
+import { OPEN_METADATA_SERVER_NAME, openMetadataEntry } from '../../data/openMetadata';
 import { i18nService } from '../../services/i18n';
 import { McpJsonImportErrorCode, McpJsonImportResult, parseMcpServersJson } from '../../services/mcpJsonImport';
 import {
@@ -126,6 +127,7 @@ const McpServerFormModal: React.FC<McpServerFormModalProps> = ({
   const supportsJsonMode = !isEdit && !isRegistry && !!onImportJson;
   const registryConnector = getRegistryConnectorEntry(server, registryEntry);
   const tokenSchema = registryConnector?.connector?.tokenSchema;
+  const isJingwei = registryConnector?.id === openMetadataEntry.id;
   const isRegistryOAuth = registryConnector?.connector?.auth === McpAuthMode.OAuth;
   const language = i18nService.getLanguage();
 
@@ -184,7 +186,7 @@ const McpServerFormModal: React.FC<McpServerFormModalProps> = ({
       setShowAdvanced(!isPlainExcludeFilter(server.toolFilter) || server.supportsParallelToolCalls === true);
     } else if (registryEntry && registryEntry.transportType !== 'skill') {
       // Registry install mode — pre-fill from template
-      setName(registryEntry.name);
+      setName(isJingwei ? OPEN_METADATA_SERVER_NAME : registryEntry.name);
       const registryDescription =
         (i18nService.getLanguage() === 'zh' ? registryEntry.description_zh : registryEntry.description_en)
         || (registryEntry.descriptionKey ? i18nService.t(registryEntry.descriptionKey) : '');
@@ -241,7 +243,7 @@ const McpServerFormModal: React.FC<McpServerFormModalProps> = ({
     setIsImporting(false);
     setError('');
     setEnvErrors({});
-  }, [isOpen, server, registryEntry]);
+  }, [isOpen, server, registryEntry, isJingwei]);
 
   // The text areas are the source of truth; the checklist reads and rewrites them.
   const toolFilter = useMemo(
@@ -716,12 +718,12 @@ const McpServerFormModal: React.FC<McpServerFormModalProps> = ({
             <label className={labelClass}>{i18nService.t('mcpServerName')}<span className="text-red-500 dark:text-red-400 ml-0.5">*</span></label>
             <input
               type="text"
-              value={name}
+              value={isJingwei ? openMetadataEntry.name : name}
               onChange={(e) => setName(e.target.value)}
               placeholder={i18nService.t('mcpServerNamePlaceholder')}
-              className={isRegistry ? readOnlyInputClass : inputClass}
-              readOnly={isRegistry}
-              autoFocus={!isRegistry}
+              className={isRegistry || isJingwei ? readOnlyInputClass : inputClass}
+              readOnly={isRegistry || isJingwei}
+              autoFocus={!isRegistry && !isJingwei}
             />
           </div>
 

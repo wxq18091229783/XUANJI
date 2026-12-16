@@ -42,9 +42,9 @@ describe('buildMediaGenerationTurnInstruction', () => {
     expect(instruction).not.toContain('you must call the lobsterai_image_generate tool exactly once');
   });
 
-  test('stops a skin workflow without an available LobsterAI image route', () => {
+  test('stops a skin workflow without an available 经纬 image route', () => {
     const instruction = buildMediaGenerationTurnInstruction(undefined, false, SkinWorkflowKind.SkinPack);
-    expect(instruction).toContain('needs an available LobsterAI image model');
+    expect(instruction).toContain('needs an available 经纬 image model');
     expect(instruction).not.toContain('image_generate');
     expect(instruction).not.toContain('create_draft');
   });

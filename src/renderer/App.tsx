@@ -41,7 +41,6 @@ import { DshEmbeddedPluginView } from './components/dsh/DshEmbeddedPluginView';
 import { getDshPluginPanelKey } from './components/dsh/pluginViewModel';
 import ExpertPlazaView from './components/experts/ExpertPlazaView';
 import FeedbackDialog from './components/feedback/FeedbackDialog';
-import LaunchAdModal from './components/LaunchAdModal';
 import LibraryView from './components/library/LibraryView';
 import FirstRunLoginIntroduction from './components/login/FirstRunLoginIntroduction';
 import { MigrationReportModal } from './components/migration/MigrationReportModal';
@@ -208,9 +207,6 @@ const App: React.FC = () => {
   const [taskFilter, setTaskFilter] = useState<SidebarTaskFilter>(DEFAULT_SIDEBAR_TASK_FILTER);
   const [sidebarWidth, setSidebarWidth] = useState(260);
   const [privacyAgreed, setPrivacyAgreed] = useState<boolean | null>(null);
-  // Start blocked on mount so secondary startup pop-ups wait until LaunchAdModal
-  // finishes its initial eligibility check (or settles via its guard timer).
-  const [isLaunchAdBlocking, setIsLaunchAdBlocking] = useState(true);
   const [isNewUserOnboardingDismissed, setIsNewUserOnboardingDismissed] = useState(false);
   const [enterpriseConfig, setEnterpriseConfig] = useState<{
     ui?: Record<string, 'hide' | 'disable' | 'readonly'>;
@@ -1719,7 +1715,6 @@ const App: React.FC = () => {
     if (
       privacyAgreed !== true
       || isOverlayActive
-      || isLaunchAdBlocking
       || sidebarBatchMode
       || !isInitialized
       || !summary?.shouldPrompt
@@ -1740,7 +1735,6 @@ const App: React.FC = () => {
   }, [
     privacyAgreed,
     isOverlayActive,
-    isLaunchAdBlocking,
     sidebarBatchMode,
     isInitialized,
     legacySummarySnapshot.summary,
@@ -1883,14 +1877,7 @@ const App: React.FC = () => {
         <OwnershipHost onOpenTask={handleOpenOwnershipTask} />
         <LegacyHistorySyncModal onOpenTask={handleOpenLegacyTask} />
       </>}
-      <LaunchAdModal
-        enabled={privacyAgreed === true && !isOverlayActive}
-        onBlockingChange={setIsLaunchAdBlocking}
-      />
-      <StartupCreditCampaign
-        enabled={privacyAgreed === true && !isEnterpriseAccount}
-        deferred={isLaunchAdBlocking}
-      />
+      <StartupCreditCampaign enabled={privacyAgreed === true && !isEnterpriseAccount} />
       <DailyCheckInCelebrationHost />
       {windowsStandaloneTitleBar}
       <div

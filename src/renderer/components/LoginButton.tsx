@@ -1,4 +1,4 @@
-import { ArrowPathIcon, ChevronRightIcon, GiftIcon, QuestionMarkCircleIcon } from '@heroicons/react/24/outline';
+import { ArrowPathIcon, ChevronRightIcon, QuestionMarkCircleIcon } from '@heroicons/react/24/outline';
 import React, {
   useCallback,
   useEffect,
@@ -10,11 +10,8 @@ import React, {
 import { useSelector } from 'react-redux';
 
 import { FeedbackUiEvent } from '../../shared/feedback/constants';
-import type { SubscriptionTrialState } from '../../shared/subscriptionTrial/constants';
-import inviteCreditsIconUrl from '../assets/icons/invite-credits.svg';
 import logoutIconUrl from '../assets/icons/logout.svg';
 import promoSubscriptionIconUrl from '../assets/icons/promo-subscription.svg';
-import rechargeIconUrl from '../assets/icons/recharge.svg';
 import soccerBallIconUrl from '../assets/icons/soccer-ball.svg';
 import usageOverviewIconUrl from '../assets/icons/usage-overview.svg';
 import { EnterpriseAccountMenu } from '../features/enterpriseAccount/components/EnterpriseAccountMenu';
@@ -29,11 +26,8 @@ import { BrowserLoginStatus } from '../services/browserLoginSession';
 import {
   getPortalCreditsDetailUrl,
   getPortalCreditsResetActivityUrl,
-  getPortalInvitationUrl,
-  getPortalPennyActivityUrl,
   getPortalPricingUrl,
   getPortalProfileUrl,
-  getPortalRechargeUrl,
 } from '../services/endpoints';
 import { i18nService } from '../services/i18n';
 import { LogReporterAction, reportYdAnalyzer } from '../services/logReporter';
@@ -48,7 +42,6 @@ import {
   getAccountPlanAnalyticsContext,
   getAccountPlanPresentation,
   getFinalRewards,
-  isPennyActivityMenuEntryVisible,
 } from './accountMenuState';
 import { ACCOUNT_MENU_COMPACT_CTA_CLASS_NAME } from './accountMenuStyles';
 import CreditsFinalRewardModal from './CreditsFinalRewardModal';
@@ -59,7 +52,6 @@ import UserAvatarIcon from './icons/UserAvatarIcon';
 import BrowserLoginStatusCard from './login/BrowserLoginStatusCard';
 import { useBrowserLoginSession } from './login/useBrowserLoginSession';
 import LogoutConfirmDialog from './LogoutConfirmDialog';
-import SidebarLoginPromoBubble, { SIDEBAR_LOGIN_PROMO_BUBBLE_ID } from './SidebarLoginPromoBubble';
 import {
   type StartupCreditCampaignEntry,
   useStartupCreditCampaignEntry,
@@ -135,16 +127,6 @@ const refreshMenuDailyCheckIn = async (
     console.warn('[LoginButton] failed to refresh daily check-in for account menu:', error);
     writeAccountMenuRendererLog('warn', 'failed to refresh daily check-in for account menu');
     return { status: DailyCheckInLoadResultStatus.Failed };
-  }
-};
-
-const loadSubscriptionTrialState = async (): Promise<SubscriptionTrialState | null> => {
-  try {
-    return await window.electron.subscriptionTrial.status();
-  } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : String(error);
-    console.debug(`[LoginButton] subscription trial status unavailable: ${errorMessage}`);
-    return null;
   }
 };
 
@@ -329,23 +311,17 @@ const PointsStackIcon: React.FC = () => (
   </svg>
 );
 
-const PennyActivityIcon: React.FC = () => (
-  <GiftIcon className="h-4 w-4 shrink-0 text-[#111111] dark:text-white" aria-hidden="true" />
-);
-
 interface UserMenuProps {
   dailyCheckInSnapshot: DailyCheckInSnapshot | null;
   onClose: () => void;
   onOpenFinalReward: (campaignCode: string) => void;
-  pennyActivityEntryVisible: boolean;
   startupCreditEntry: StartupCreditCampaignEntry;
 }
 
-const UserMenu: React.FC<UserMenuProps> = ({
+export const UserMenu: React.FC<UserMenuProps> = ({
   dailyCheckInSnapshot,
   onClose,
   onOpenFinalReward,
-  pennyActivityEntryVisible,
   startupCreditEntry,
 }) => {
   const user = useSelector((state: RootState) => state.auth.user);
@@ -465,47 +441,6 @@ const UserMenu: React.FC<UserMenuProps> = ({
     }
   };
 
-  const handleRecharge = async () => {
-    reportAccountMenuAction('open_recharge', {
-      creditItemCount: creditItems.length,
-      hasCredits,
-    });
-    try {
-      const message = 'opening recharge portal from account menu';
-      console.debug(`[LoginButton] ${message}`);
-      writeAccountMenuRendererLog('debug', message);
-      const result = await window.electron.shell.openExternal(getPortalRechargeUrl());
-      if (!result.success) {
-        console.warn('[LoginButton] failed to open recharge portal:', result.error);
-        writeAccountMenuRendererLog(
-          'warn',
-          `failed to open recharge portal from account menu: ${result.error ?? 'unknown'}`,
-        );
-        reportAccountMenuAction('open_recharge_failed', {
-          creditItemCount: creditItems.length,
-          errorCode: 'open_external_failed',
-          hasCredits,
-          result: 'failed',
-        });
-        return;
-      }
-      onClose();
-    } catch (error) {
-      console.warn('[LoginButton] failed to open recharge portal:', error);
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      writeAccountMenuRendererLog(
-        'warn',
-        `failed to open recharge portal from account menu: ${errorMessage}`,
-      );
-      reportAccountMenuAction('open_recharge_failed', {
-        creditItemCount: creditItems.length,
-        errorCode: 'unknown',
-        hasCredits,
-        result: 'failed',
-      });
-    }
-  };
-
   const handleUpgradePlan = async () => {
     const accountPlanAnalytics = getAccountPlanAnalyticsContext({
       accountMode: user?.accountMode ?? quota?.accountMode,
@@ -535,42 +470,6 @@ const UserMenu: React.FC<UserMenuProps> = ({
       writeAccountMenuRendererLog('warn', logMessage);
       reportAccountMenuAction('open_plan_upgrade', {
         ...accountPlanAnalytics,
-        creditItemCount: creditItems.length,
-        hasCredits,
-        result: 'failed',
-      });
-      throw error;
-    }
-  };
-
-  const handleInvite = async () => {
-    try {
-      await openPortalUrl(getPortalInvitationUrl());
-      reportAccountMenuAction('open_invitation', {
-        creditItemCount: creditItems.length,
-        hasCredits,
-        result: 'success',
-      });
-    } catch (error) {
-      reportAccountMenuAction('open_invitation', {
-        creditItemCount: creditItems.length,
-        hasCredits,
-        result: 'failed',
-      });
-      throw error;
-    }
-  };
-
-  const handlePennyActivity = async () => {
-    try {
-      await openPortalUrl(getPortalPennyActivityUrl());
-      reportAccountMenuAction('open_penny_activity', {
-        creditItemCount: creditItems.length,
-        hasCredits,
-        result: 'success',
-      });
-    } catch (error) {
-      reportAccountMenuAction('open_penny_activity', {
         creditItemCount: creditItems.length,
         hasCredits,
         result: 'failed',
@@ -680,12 +579,6 @@ const UserMenu: React.FC<UserMenuProps> = ({
     && visibleAccountPlan === null
   );
   const availableResetCount = profileSummary?.availableResetCount ?? 0;
-  const availablePromoSubscriptionCount = profileSummary?.availablePromoSubscriptionCount ?? 0;
-  const campaignActionLabel = availableResetCount > 0
-    ? i18nService.t('authCreditsResetActionCount').replace('{count}', String(availableResetCount))
-    : availablePromoSubscriptionCount > 0
-      ? i18nService.t('authPromoSubscriptionAction')
-      : null;
   const finalRewards = getFinalRewards(profileSummary?.creditsResetCampaign);
   const moreMenuNodes = getAccountMenuMoreNodes(moreMenuState, isEn);
 
@@ -743,21 +636,16 @@ const UserMenu: React.FC<UserMenuProps> = ({
           label={i18nService.t('authUsageOverview')}
           onClick={handleUsageOverview}
         />
-        <AccountMenuAction
-          icon={<PortalMenuIcon src={rechargeIconUrl} darkInvert />}
-          label={i18nService.t('authGoRecharge')}
-          onClick={handleRecharge}
-        />
       </div>
 
       <AccountMenuSeparator />
 
-      {/* Campaigns, invitations and feedback */}
+      {/* Rewards and feedback */}
       <div className="py-1">
-        {campaignActionLabel && (
+        {availableResetCount > 0 && (
           <AccountMenuAction
             icon={<PortalMenuIcon src={promoSubscriptionIconUrl} darkInvert />}
-            label={campaignActionLabel}
+            label={i18nService.t('authCreditsResetActionCount').replace('{count}', String(availableResetCount))}
             onClick={handleCreditsResetActivity}
           />
         )}
@@ -772,18 +660,6 @@ const UserMenu: React.FC<UserMenuProps> = ({
             />
           );
         })}
-        {pennyActivityEntryVisible && (
-          <AccountMenuAction
-            icon={<PennyActivityIcon />}
-            label={i18nService.t('authPennyActivityEntry')}
-            onClick={handlePennyActivity}
-          />
-        )}
-        <AccountMenuAction
-          icon={<PortalMenuIcon src={inviteCreditsIconUrl} darkInvert />}
-          label={i18nService.t('authInviteFriendsForCredits')}
-          onClick={handleInvite}
-        />
         <AccountMenuAction
           icon={<QuestionMarkCircleIcon className="h-4 w-4 shrink-0 text-[#111111] dark:text-white" aria-hidden="true" />}
           label={i18nService.t('feedbackTitle')}
@@ -833,7 +709,6 @@ interface LoginButtonProps {
   dismissMenu?: boolean;
   contentLeftOffset?: number;
   loggedOutVariant?: 'default' | 'sidebarPromo';
-  loginPromoTipVisible?: boolean;
 }
 
 const LoginButton: React.FC<LoginButtonProps> = ({
@@ -841,7 +716,6 @@ const LoginButton: React.FC<LoginButtonProps> = ({
   dismissMenu = false,
   contentLeftOffset = 0,
   loggedOutVariant = 'default',
-  loginPromoTipVisible = false,
 }) => {
   const {
     accountGeneration,
@@ -861,8 +735,6 @@ const LoginButton: React.FC<LoginButtonProps> = ({
     startupCreditEntry,
   );
   const [menuDailyCheckInSnapshot, setMenuDailyCheckInSnapshot] = useState<DailyCheckInSnapshot | null>(null);
-  const [menuPennyActivityEntryVisible, setMenuPennyActivityEntryVisible] = useState(false);
-  const [loggedOutPennyActivityEntryVisible, setLoggedOutPennyActivityEntryVisible] = useState(false);
   const [selectedFinalRewardCode, setSelectedFinalRewardCode] = useState<string | null>(null);
   const [finalRewardLoading, setFinalRewardLoading] = useState(false);
   const [loginStarting, setLoginStarting] = useState(false);
@@ -965,7 +837,6 @@ const LoginButton: React.FC<LoginButtonProps> = ({
     setMenuOpening(false);
     setShowMenu(false);
     setMenuDailyCheckInSnapshot(null);
-    setMenuPennyActivityEntryVisible(false);
   }, [authAccountScope, isLoggedIn]);
 
   useEffect(() => {
@@ -974,43 +845,7 @@ const LoginButton: React.FC<LoginButtonProps> = ({
     setMenuOpening(false);
     setShowMenu(false);
     setMenuDailyCheckInSnapshot(null);
-    setMenuPennyActivityEntryVisible(false);
   }, [isLoggedIn]);
-
-  // The login promo bubble can appear on hover at any time, so the optional
-  // offer row is resolved ahead of time instead of when the bubble is shown.
-  useEffect(() => {
-    setLoggedOutPennyActivityEntryVisible(false);
-    if (isLoggedIn || connectionState) return;
-    let cancelled = false;
-    void loadSubscriptionTrialState().then(state => {
-      if (cancelled) return;
-      setLoggedOutPennyActivityEntryVisible(isPennyActivityMenuEntryVisible(state, {
-        isLoggedIn: false,
-        isEnterprise: false,
-      }));
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [connectionState, isLoggedIn]);
-
-  // The optional campaign loads after the menu opens and must never delay it.
-  useEffect(() => {
-    setMenuPennyActivityEntryVisible(false);
-    if (!showMenu || !isLoggedIn || enterpriseAccountContext || user?.accountMode === 'enterprise') return;
-    let cancelled = false;
-    void loadSubscriptionTrialState().then(state => {
-      if (cancelled) return;
-      setMenuPennyActivityEntryVisible(isPennyActivityMenuEntryVisible(state, {
-        isLoggedIn: true,
-        isEnterprise: false,
-      }));
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [authAccountScope, enterpriseAccountContext, isLoggedIn, showMenu, user?.accountMode]);
 
   const handleClick = async () => {
     if (isLoading) return;
@@ -1042,7 +877,6 @@ const LoginButton: React.FC<LoginButtonProps> = ({
         && authAccountScopeRef.current === requestAccountScope
       );
       setMenuStartupCreditEntry(startupCreditEntry);
-      setMenuPennyActivityEntryVisible(false);
       reportAccountMenuAction('open_menu', {
         creditItemCount,
         hasCredits: creditItemCount > 0,
@@ -1178,11 +1012,10 @@ const LoginButton: React.FC<LoginButtonProps> = ({
         // Only the handoff itself blocks clicks; while waiting, a click reopens the page.
         disabled={isLoading || loginOpening}
         aria-busy={isLoading || loginInProgress}
-        aria-describedby={useSidebarPromoLogin && !loginSessionActive ? SIDEBAR_LOGIN_PROMO_BUBBLE_ID : undefined}
         title={loginButtonTitle}
         className={
           useSidebarPromoLogin
-            ? `peer sidebar-login-rainbow inline-flex h-7 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-[13px] font-medium leading-none transition-[filter,transform] ${loginInProgress ? 'min-w-[5.75rem]' : 'w-[5.75rem]'}`
+            ? `sidebar-login-rainbow inline-flex h-7 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-[13px] font-medium leading-none transition-[filter,transform] ${loginInProgress ? 'min-w-[5.75rem]' : 'w-[5.75rem]'}`
             : 'inline-flex h-8 min-w-0 items-center justify-start gap-2 rounded-[10px] px-2 text-[length:var(--lobster-text-sidebarCompact)] font-medium text-foreground/90 transition-colors hover:bg-[var(--lobster-sidebar-item-hover)] hover:text-foreground cursor-pointer'
         }
       >
@@ -1220,12 +1053,6 @@ const LoginButton: React.FC<LoginButtonProps> = ({
           )
         )}
       </button>
-      {useSidebarPromoLogin && !loginSessionActive && (
-        <SidebarLoginPromoBubble
-          autoVisible={loginPromoTipVisible}
-          pennyOfferVisible={loggedOutPennyActivityEntryVisible}
-        />
-      )}
       {loginStatusCardVisible && (
         <BrowserLoginStatusCard
           session={loginSession}
@@ -1251,7 +1078,6 @@ const LoginButton: React.FC<LoginButtonProps> = ({
               dailyCheckInSnapshot={menuDailyCheckInSnapshot}
               onClose={() => setShowMenu(false)}
               onOpenFinalReward={setSelectedFinalRewardCode}
-              pennyActivityEntryVisible={menuPennyActivityEntryVisible}
               startupCreditEntry={menuStartupCreditEntry}
             />
           )

@@ -1,5 +1,5 @@
 import { ArrowDownTrayIcon, CheckIcon, ExclamationTriangleIcon, XMarkIcon } from '@heroicons/react/24/outline';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useDispatch, useSelector } from 'react-redux';
 
@@ -15,6 +15,7 @@ import { RootState } from '../../store';
 import { setSkills } from '../../store/slices/skillSlice';
 import SearchIcon from '../icons/SearchIcon';
 import SkillIcon from '../icons/SkillIcon';
+import { isBundledSkill } from '../skills/bundledSkillNames';
 import SkillSecurityReport from '../skills/SkillSecurityReport';
 
 interface AgentSkillSelectorProps {
@@ -26,28 +27,15 @@ const AgentSkillSelector: React.FC<AgentSkillSelectorProps> = ({ selectedSkillId
   const dispatch = useDispatch();
   const skills = useSelector((state: RootState) => state.skill.skills);
   const [search, setSearch] = useState('');
-  const [i18nReady, setI18nReady] = useState(() => skillService.hasLocalizedSkillDescriptions());
   const [installingIds, setInstallingIds] = useState<string[]>([]);
   const [pendingSecurityReview, setPendingSecurityReview] = useState<{
     pendingInstallId: string;
     auditReport: SkillSecurityReportData;
   } | null>(null);
   const [isConfirmingReview, setIsConfirmingReview] = useState(false);
-  const shouldUseFallbackDescription = i18nReady || i18nService.getLanguage() !== 'zh';
-
-  // Load localized skill descriptions from marketplace API
-  useEffect(() => {
-    if (skillService.hasLocalizedSkillDescriptions()) {
-      setI18nReady(true);
-      return;
-    }
-    skillService.fetchMarketplaceSkills()
-      .then(() => setI18nReady(true))
-      .catch(() => setI18nReady(true));
-  }, []);
 
   const enabledSkills = useMemo(
-    () => skills.filter((s) => s.enabled),
+    () => skills.filter(skill => skill.enabled && isBundledSkill(skill)),
     [skills],
   );
 
@@ -60,12 +48,12 @@ const AgentSkillSelector: React.FC<AgentSkillSelectorProps> = ({ selectedSkillId
     const q = search.trim().toLowerCase();
     return enabledSkills.filter((skill) => {
       if (!q) return true;
-      const localizedDescription = shouldUseFallbackDescription
-        ? skillService.getLocalizedSkillDescription(skill.id, skill.name, skill.description)
-        : '';
-      return skill.name.toLowerCase().includes(q) || localizedDescription.toLowerCase().includes(q);
+      const localizedDescription = skillService.getLocalizedSkillDescription(skill.id, skill.name, skill.description);
+      return skill.name.toLowerCase().includes(q)
+        || skillService.getLocalizedSkillName(skill.id, skill.name).toLowerCase().includes(q)
+        || localizedDescription.toLowerCase().includes(q);
     });
-  }, [enabledSkills, search, shouldUseFallbackDescription]);
+  }, [enabledSkills, search]);
 
   const toggle = (skillId: string) => {
     if (selectedSkillIds.includes(skillId)) {
@@ -229,9 +217,7 @@ const AgentSkillSelector: React.FC<AgentSkillSelectorProps> = ({ selectedSkillId
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             {filteredSkills.map((skill) => {
               const isSelected = selectedSkillIds.includes(skill.id);
-              const description = shouldUseFallbackDescription
-                ? skillService.getLocalizedSkillDescription(skill.id, skill.name, skill.description)
-                : '';
+              const description = skillService.getLocalizedSkillDescription(skill.id, skill.name, skill.description);
 
               return (
                 <button
@@ -249,7 +235,7 @@ const AgentSkillSelector: React.FC<AgentSkillSelectorProps> = ({ selectedSkillId
                   </div>
                   <div className="min-w-0 flex-1 pr-8">
                     <div className="truncate text-sm font-medium leading-5 text-foreground">
-                      {skill.name}
+                      {skillService.getLocalizedSkillName(skill.id, skill.name)}
                     </div>
                     {description && (
                       <div className="mt-1 line-clamp-2 text-xs leading-[18px] text-secondary/80">

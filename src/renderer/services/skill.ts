@@ -1,4 +1,4 @@
-import { BUNDLED_SKILL_DISPLAY_NAMES, LEGACY_BUNDLED_SKILL_DISPLAY_NAMES } from '../components/skills/bundledSkillNames';
+import { BUNDLED_SKILL_DESCRIPTIONS, BUNDLED_SKILL_DISPLAY_NAMES, LEGACY_BUNDLED_SKILL_DISPLAY_NAMES } from '../components/skills/bundledSkillNames';
 import { LocalizedText, LocalSkillInfo, MarketplaceSkill, MarketTag, Skill } from '../types/skill';
 import { i18nService } from './i18n';
 import { LogReporterAction, reportYdAnalyzer } from './logReporter';
@@ -383,11 +383,6 @@ class SkillService {
       return null;
     }
   }
-  hasLocalizedSkillDescriptions(): boolean {
-    return this.localSkillDescriptions.size > 0
-      || this.marketplaceSkillDescriptions.size > 0
-      || this.installedKitSkillDescriptions.size > 0;
-  }
 
   async fetchMarketplaceSkills(): Promise<{ skills: MarketplaceSkill[]; tags: MarketTag[] }> {
     if (this.marketplaceCache) {
@@ -493,6 +488,8 @@ class SkillService {
   }
 
   getLocalizedSkillDescription(skillId: string, skillName: string, fallback: string): string {
+    const bundled = BUNDLED_SKILL_DESCRIPTIONS[skillId];
+    if (bundled) return resolveLocalizedText(bundled);
     const localDesc = this.localSkillDescriptions.get(skillName) ?? this.localSkillDescriptions.get(skillId);
     if (localDesc != null) return resolveLocalizedText(localDesc);
     const marketDesc = this.marketplaceSkillDescriptions.get(skillId);

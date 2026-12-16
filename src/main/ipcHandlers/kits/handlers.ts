@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { app, BrowserWindow, ipcMain, net } from 'electron';
+import { app, BrowserWindow, ipcMain } from 'electron';
 import extractZip from 'extract-zip';
 import fs from 'fs';
 import http from 'http';
@@ -42,7 +42,6 @@ import type { SqliteStore } from '../../sqliteStore';
 const KITS_INSTALLED_KEY: KitStoreKey = KitStoreKeyValue.Installed;
 const SKILLS_DIR_NAME = 'SKILLs';
 const SKILL_FILE_NAME = 'SKILL.md';
-const KIT_STORE_REQUEST_TIMEOUT_MS = 10_000;
 
 function downloadBuffer(url: string): Promise<Buffer> {
   return new Promise((resolve, reject) => {
@@ -84,7 +83,6 @@ async function loadComputerUseKitBundle(
 
 export interface KitHandlerDeps {
   getStore: () => SqliteStore;
-  getKitStoreUrl: () => string;
   getSkillManager: () => SkillManager;
   syncOpenClawConfig: (options: {
     reason: string;
@@ -221,7 +219,7 @@ function notifySkillsChanged(): void {
 }
 
 export function registerKitHandlers(deps: KitHandlerDeps): void {
-  const { getStore, getKitStoreUrl, getSkillManager, syncOpenClawConfig } = deps;
+  const { getStore, getSkillManager, syncOpenClawConfig } = deps;
   const skinPackKitLifecycle = createSkinPackKitLifecycle({
     getStore,
     getSkillManager,
@@ -232,31 +230,10 @@ export function registerKitHandlers(deps: KitHandlerDeps): void {
     isComputerUseKitSupportedPlatform() ? [buildComputerUseMarketplaceKit()] : []
   );
 
-  // Fetch kit store catalog from overmind
-  ipcMain.handle(KitIpcChannel.FetchStore, async (): Promise<KitStoreResponse> => {
-    const url = getKitStoreUrl();
-    console.log(`[KitStore] fetching from: ${url}`);
-    try {
-      const response = await net.fetch(url, {
-        signal: AbortSignal.timeout(KIT_STORE_REQUEST_TIMEOUT_MS),
-      });
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-      const data = await response.text();
-      return {
-        success: true,
-        data: skinPackKitLifecycle.appendToStoreResponse(data, getAdditionalBuiltInKits()),
-      };
-    } catch (error) {
-      console.error('[KitStore] fetch failed:', error);
-      return {
-        success: false,
-        data: skinPackKitLifecycle.buildOfflineStoreResponse(getAdditionalBuiltInKits()),
-        error: error instanceof Error ? error.message : 'Failed to fetch kit store',
-      };
-    }
-  });
+  ipcMain.handle(KitIpcChannel.FetchStore, async (): Promise<KitStoreResponse> => ({
+    success: true,
+    data: skinPackKitLifecycle.buildOfflineStoreResponse(getAdditionalBuiltInKits()),
+  }));
 
   // List installed kits
   ipcMain.handle('kits:listInstalled', () => {

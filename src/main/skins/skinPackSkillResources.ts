@@ -1,6 +1,7 @@
 import { app } from 'electron';
 import fs from 'fs';
 import path from 'path';
+import { isDeepStrictEqual } from 'util';
 
 import { type InstalledKitRecord, KitStoreKey } from '../../shared/kit/constants';
 import { SKIN_PACK_RESOURCE_DIR_NAME } from '../../shared/skills/constants';
@@ -9,6 +10,7 @@ import { cpRecursiveSync } from '../fsCompat';
 import { removeTreeNoFollowSync } from '../libs/removeTreeNoFollow';
 import { resolveSkillInstallTarget } from '../skills/skillInstallTarget';
 import { isShippedSkinCreatorCopy } from './legacySkinCreator';
+import { buildInstalledSkinPackKitRecord } from './skinPackKit';
 
 const SKILL_FILE_NAME = 'SKILL.md';
 const SKILLS_STATE_KEY = 'skills_state';
@@ -160,29 +162,44 @@ function preserveUnownedSkinCreator(
 }
 
 /**
- * Keep `<userData>/SKILLs/skin-creator` aligned with the `ai-skin-designer`
- * Kit installation state on startup:
- * - Installed: refresh skill files from bundled `resources/skin-pack/skin-creator`.
- * - Not installed: remove stock templates and recover user imports under a free ID.
+ * Install the bundled kit on first use and refresh its managed files on upgrades.
+ * Respect explicit uninstalls and preserve unrelated skills with the reserved ID.
  */
 export function syncSkinCreatorSkillOnStartup(
   skillsRoot: string,
   store: SkinPackSkillStore,
   sourceDir?: string | null,
 ): void {
-  if (isSkinPackKitInstalled(store)) {
-    const resolvedSource = sourceDir === undefined ? resolveBundledSkinCreatorSkillDir() : sourceDir;
-    if (!resolvedSource) {
-      console.warn('[SkinPackKit] Bundled skin-creator resource directory not found during startup refresh');
-      return;
-    }
-    try {
-      installSkinCreatorSkillToUserRoot(skillsRoot, resolvedSource);
-    } catch (error) {
-      console.warn('[SkinPackKit] Failed to refresh skin-creator skill on startup:', error);
-    }
+  const kitId = SkinPackKitId.BuiltIn;
+  const previous = store.get<InstalledKitsMap>(KitStoreKey.Installed)?.[kitId];
+  if (!previous && store.get<boolean>(KitStoreKey.SkinPackUninstalled)) {
+    removeSkinCreatorSkillFromUserRoot(skillsRoot, store, sourceDir);
     return;
   }
 
-  removeSkinCreatorSkillFromUserRoot(skillsRoot, store, sourceDir);
+  const source = sourceDir === undefined ? resolveBundledSkinCreatorSkillDir() : sourceDir;
+  if (!source || !hasSkillDefinition(source)) {
+    console.warn('[SkinPackKit] Bundled skin-creator resource unavailable at startup');
+    return;
+  }
+  if (!previous) {
+    removeSkinCreatorSkillFromUserRoot(skillsRoot, store, source);
+  }
+
+  try {
+    if (!installSkinCreatorSkillToUserRoot(skillsRoot, source)) return;
+    if (!previous) {
+      const state = store.get<SkillStateMap>(SKILLS_STATE_KEY) ?? {};
+      store.set(SKILLS_STATE_KEY, { ...state, [SkinPackSkillId.BuiltIn]: { enabled: true } });
+    }
+    const record = buildInstalledSkinPackKitRecord();
+    record.installedAt = previous?.installedAt ?? record.installedAt;
+    if (!isDeepStrictEqual(previous, record)) {
+      // Preserving a conflicting user import may have changed another kit's skill ID.
+      const kits = store.get<InstalledKitsMap>(KitStoreKey.Installed) ?? {};
+      store.set(KitStoreKey.Installed, { ...kits, [kitId]: record });
+    }
+  } catch (error) {
+    console.warn('[SkinPackKit] Failed to provision the bundled skin kit at startup:', error);
+  }
 }

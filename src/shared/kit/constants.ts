@@ -58,6 +58,7 @@ export interface InstalledKitRecord {
 
 export const KitStoreKey = {
   Installed: 'kits_installed',
+  SkinPackUninstalled: 'skin_pack_uninstalled',
 } as const;
 export type KitStoreKey = typeof KitStoreKey[keyof typeof KitStoreKey];
 

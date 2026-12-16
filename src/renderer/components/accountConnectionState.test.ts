@@ -9,7 +9,8 @@ import { i18nService } from '../services/i18n';
 import { type RootState, store } from '../store';
 import { ServerModelLoadStatus } from '../store/slices/modelSlice';
 import { AccountConnectionState, getModelConnectionState } from './accountConnectionState';
-import LoginButton from './LoginButton';
+import CreditsResetCampaignFloat from './CreditsResetCampaignFloat';
+import LoginButton, { UserMenu } from './LoginButton';
 import ModelSelector from './ModelSelector';
 
 afterEach(() => i18nService.setLanguage('zh', { persist: false }));
@@ -85,9 +86,42 @@ test('confirmed logged out users still get the login entry', () => {
   });
   const accountHtml = render(state, account);
   expect(accountHtml).toContain('立即登录');
-  expect(accountHtml).toContain('登录免费领300积分');
-  expect(accountHtml.indexOf('立即登录')).toBeLessThan(accountHtml.indexOf('登录免费领300积分'));
+  expect(accountHtml).not.toContain('登录免费领300积分');
+  expect(accountHtml).not.toContain('新用户专享');
+  expect(accountHtml).not.toContain('0.01');
   expect(render(state, picker)).toContain('登录使用套餐模型');
+});
+
+test.each(['zh', 'en'] as const)('account menu omits paid offers and invitations in %s', language => {
+  i18nService.setLanguage(language, { persist: false });
+  const state = snapshot({
+    isLoading: false,
+    isLoggedIn: true,
+    sessionStatus: AuthSessionStatus.Authenticated,
+    profileSummary: {
+      id: 1, nickname: 'Test', avatarUrl: null, totalCreditsRemaining: 300, creditItems: [],
+      availablePromoSubscriptionCount: 1,
+      creditsResetCampaign: {
+        enabled: true, active: true, registeredEligible: true, participated: false,
+        participationType: null, identity: 'free', availableResetCount: 0, availablePromoSubscriptionCount: 1,
+        promoPlanId: 1, promoAmount: 0.01, campaignCode: 'offer', startAt: '', endAt: '', registeredBefore: '',
+        reason: '', resetEntitlements: [], availableFreeCreditsRewardCount: 0, freeCreditsReward: null,
+      },
+    },
+  });
+  const html = render(state, React.createElement(UserMenu, {
+    dailyCheckInSnapshot: null,
+    onClose: () => {},
+    onOpenFinalReward: () => {},
+    startupCreditEntry: { available: false, resolved: true, label: '' },
+  }));
+  for (const key of ['authGoRecharge', 'authPennyActivityEntry', 'authInviteFriendsForCredits', 'authPromoSubscriptionAction']) {
+    expect(html).not.toContain(i18nService.t(key));
+  }
+  for (const key of ['authCreditsRemaining', 'authUsageOverview', 'feedbackTitle', 'authLogout']) {
+    expect(html).toContain(i18nService.t(key));
+  }
+  expect(render(state, React.createElement(CreditsResetCampaignFloat))).toBe('');
 });
 
 test('custom models remain selectable while account connectivity is unavailable', () => {

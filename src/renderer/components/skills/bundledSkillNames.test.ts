@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { describe, expect, test } from 'vitest';
 
-import { BUNDLED_SKILL_DISPLAY_NAMES, LEGACY_BUNDLED_SKILL_DISPLAY_NAMES } from './bundledSkillNames';
+import { BUNDLED_SKILL_DESCRIPTIONS, BUNDLED_SKILL_DISPLAY_NAMES, isBundledSkill, LEGACY_BUNDLED_SKILL_DISPLAY_NAMES } from './bundledSkillNames';
 
 const SKILLS_CONFIG_PATH = path.resolve(__dirname, '../../../../SKILLs/skills.config.json');
 
@@ -13,6 +13,21 @@ const readBundledSkillIds = (): string[] => {
 };
 
 describe('BUNDLED_SKILL_DISPLAY_NAMES', () => {
+  test('lists only standalone bundled skills and excludes user copies and plugins', () => {
+    const ids = readBundledSkillIds().filter(id => isBundledSkill({ id, isBuiltIn: true }));
+    expect(ids).toEqual([
+      'docx', 'xlsx', 'pptx', 'pdf', 'lobsterai-image-processing',
+      'playwright', 'create-plan', 'canvas-design', 'frontend-design', 'imap-smtp-email', 'skill-creator',
+    ]);
+    for (const id of ids) {
+      expect(BUNDLED_SKILL_DESCRIPTIONS[id].zh).toBeTruthy();
+      expect(BUNDLED_SKILL_DESCRIPTIONS[id].en).toBeTruthy();
+    }
+    expect(isBundledSkill({ id: 'web-search', isBuiltIn: true })).toBe(false);
+    expect(isBundledSkill({ id: 'docx', isBuiltIn: false })).toBe(false);
+    expect(isBundledSkill({ id: 'external-plugin', isBuiltIn: true })).toBe(false);
+  });
+
   test('covers every skill bundled in skills.config.json', () => {
     const missing = readBundledSkillIds().filter(id => !BUNDLED_SKILL_DISPLAY_NAMES[id]);
     expect(missing).toEqual([]);

@@ -6,7 +6,8 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const projectRoot = path.resolve(__dirname, '..');
-const inputPath = path.resolve(projectRoot, process.argv[2] || 'public/logo.png');
+const defaultLogo = path.join(projectRoot, 'public', 'logo.png');
+const inputPath = path.resolve(projectRoot, process.argv[2] || defaultLogo);
 const outputDir = path.resolve(projectRoot, 'resources/tray');
 
 function run(cmd, args) {
@@ -57,14 +58,19 @@ function main() {
 
   run(magick, [inputPath, '-resize', '48x48', linuxPng]);
 
-  // Windows shares this ICO between the taskbar and tray. Trim the transparent
-  // margin for 1.14x linear scale (~30% more painted area) inside each frame.
-  const cropPercent = 100 / 1.14;
+  // The orbit on the 1254px master is centered at (620, 621). Fit its full
+  // height in the Windows taskbar/tray slot without cutting off either pole.
+  const winCrop = inputPath === defaultLogo ? ['-crop', '1034x1034+103+104', '+repage'] : [];
   const winFrames = [16, 24, 32, 48, 64, 128, 256].map(size => {
     const frame = path.join(tmpDir, `tray-${size}.png`);
+    // Give thin, antialiased rings more weight at small sizes. Leave RGB,
+    // fully transparent pixels and opaque pixels alone.
+    const edgeWeight = inputPath === defaultLogo && size <= 64
+      ? ['-channel', 'A', '-fx', 'u.a + 0.94 * u.a * (1 - u.a)', '+channel']
+      : [];
     run(magick, [
-      inputPath, '-gravity', 'center', '-crop', `${cropPercent}%x${cropPercent}%+0+0`, '+repage',
-      '-resize', `${size}x${size}`, '-define', 'png:color-type=6', frame,
+      inputPath, ...winCrop, '-resize', `${size}x${size}`, ...edgeWeight,
+      '-define', 'png:color-type=6', frame,
     ]);
     return frame;
   });

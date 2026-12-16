@@ -24,6 +24,7 @@ import { ProviderName } from '@shared/providers';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
 
+import { getConnectorDisplayName, isAvailableConnector } from '../../data/openMetadata';
 import { agentService } from '../../services/agent';
 import { getAgentImPlatforms } from '../../services/agentImBindings';
 import { saveAgentOnboardingMeta } from '../../services/agentOnboarding';
@@ -43,6 +44,7 @@ import {
   SETTINGS_DESCRIPTION_TEXT,
   SETTINGS_ITEM_TITLE_TEXT,
 } from '../settings/settingsTypography';
+import { isBundledSkill } from '../skills/bundledSkillNames';
 import AgentAvatarPicker from './AgentAvatarPicker';
 import {
   countSelectedCollaborators,
@@ -199,8 +201,8 @@ const AgentCreateModal: React.FC<AgentCreateModalProps> = ({
     setIconSource(nextSource);
   }, []);
 
-  const enabledSkills = useMemo(() => skills.filter(skill => skill.enabled), [skills]);
-  const enabledMcpServers = useMemo(() => mcpServers.filter(server => server.enabled), [mcpServers]);
+  const enabledSkills = useMemo(() => skills.filter(skill => skill.enabled && isBundledSkill(skill)), [skills]);
+  const enabledMcpServers = useMemo(() => mcpServers.filter(server => server.enabled && isAvailableConnector(server)), [mcpServers]);
 
   const effectiveSkillIds = useMemo(
     () => (restrictSkills ? skillIds : []),
@@ -1055,7 +1057,7 @@ const AgentCreateModal: React.FC<AgentCreateModalProps> = ({
                         key={server.id}
                         className="max-w-[160px] truncate rounded-md bg-surface-raised px-2 py-0.5 text-xs text-foreground/85"
                       >
-                        {server.name}
+                        {getConnectorDisplayName(server)}
                       </span>
                     ))}
                   </div>

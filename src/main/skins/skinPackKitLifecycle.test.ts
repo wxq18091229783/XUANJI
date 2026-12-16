@@ -211,26 +211,70 @@ describe('AI Skin Designer kit lifecycle', () => {
     });
   });
 
-  test('startup sync refreshes installed kit copy and removes legacy copy when kit is not installed', () => {
-    const root = createTempDir();
-    const skillsRoot = path.join(root, 'SKILLs');
-    const sourceDir = writeSkillSource(root, '# Updated Skin Creator\n');
-    const installedDir = path.join(skillsRoot, SkinPackSkillId.BuiltIn);
-    fs.mkdirSync(installedDir, { recursive: true });
-    fs.writeFileSync(path.join(installedDir, 'SKILL.md'), '# Stale\n');
+  test('provisions the bundled kit offline and repairs missing files without resetting preferences', () => {
+    const { store, skillsRoot, sourceDir } = createHarness();
+    const kitId = SkinPackKitId.BuiltIn;
+    const skillId = SkinPackSkillId.BuiltIn;
+    const installedFile = path.join(skillsRoot, skillId, 'SKILL.md');
+    store.set(KitStoreKey.Installed, { other: { id: 'other' } });
+    store.set(SKILLS_STATE_KEY, { other: { enabled: true } });
 
-    const installedStore = new MemoryStore();
-    installedStore.set(KitStoreKey.Installed, {
-      [SkinPackKitId.BuiltIn]: { id: SkinPackKitId.BuiltIn, version: '0.4.0', installedAt: 1 },
+    syncSkinCreatorSkillOnStartup(skillsRoot, store, sourceDir);
+    const installed = store.get(KitStoreKey.Installed);
+    expect(installed).toMatchObject({
+      other: { id: 'other' },
+      [kitId]: { workflowKind: SkinWorkflowKind.SkinPack, skills: { skillIds: [skillId] } },
     });
-    syncSkinCreatorSkillOnStartup(skillsRoot, installedStore, sourceDir);
-    expect(fs.readFileSync(path.join(installedDir, 'SKILL.md'), 'utf8')).toContain('# Updated Skin Creator');
+    expect(store.get(SKILLS_STATE_KEY)).toEqual({ other: { enabled: true }, [skillId]: { enabled: true } });
+    expect(fs.readFileSync(installedFile, 'utf8')).toContain('# Skin Creator');
 
-    const cleanStore = new MemoryStore();
-    cleanStore.set(SKILLS_STATE_KEY, { [SkinPackSkillId.BuiltIn]: { enabled: false }, other: { enabled: true } });
-    syncSkinCreatorSkillOnStartup(skillsRoot, cleanStore, sourceDir);
+    fs.unlinkSync(installedFile);
+    store.set(SKILLS_STATE_KEY, { [skillId]: { enabled: false } });
+    const writes = vi.spyOn(store, 'set');
+    syncSkinCreatorSkillOnStartup(skillsRoot, store, sourceDir);
+    expect(fs.readFileSync(installedFile, 'utf8')).toContain('# Skin Creator');
+    expect(store.get(KitStoreKey.Installed)).toEqual(installed);
+    expect(writes).not.toHaveBeenCalled();
+  });
+
+  test('updates installed kit metadata while preserving the original installation time', () => {
+    const { store, skillsRoot, sourceDir } = createHarness();
+    store.set(KitStoreKey.Installed, {
+      [SkinPackKitId.BuiltIn]: { id: SkinPackKitId.BuiltIn, version: '0.1.0', installedAt: 1 },
+    });
+    syncSkinCreatorSkillOnStartup(skillsRoot, store, sourceDir);
+    expect(store.get(KitStoreKey.Installed)).toMatchObject({
+      [SkinPackKitId.BuiltIn]: {
+        installedAt: 1,
+        skills: { metadata: { [SkinPackSkillId.BuiltIn]: { description: { zh: expect.stringContaining('经纬') } } } },
+      },
+    });
+  });
+
+  test('honors explicit uninstalls until the local kit is installed again', async () => {
+    const { lifecycle, store, skillsRoot, sourceDir } = createHarness();
+    const kitId = SkinPackKitId.BuiltIn;
+    const installedDir = path.join(skillsRoot, SkinPackSkillId.BuiltIn);
+    syncSkinCreatorSkillOnStartup(skillsRoot, store, sourceDir);
+    await lifecycle.uninstallIfHandled(kitId);
+    syncSkinCreatorSkillOnStartup(skillsRoot, store, sourceDir);
     expect(fs.existsSync(installedDir)).toBe(false);
-    expect(cleanStore.get(SKILLS_STATE_KEY)).toEqual({ other: { enabled: true } });
+    expect(store.get(KitStoreKey.Installed)).toEqual({});
+
+    await lifecycle.installIfHandled({ kitId, bundleUrl: SkinPackKitBundle.BuiltIn });
+    syncSkinCreatorSkillOnStartup(skillsRoot, store, sourceDir);
+    expect(fs.existsSync(path.join(installedDir, 'SKILL.md'))).toBe(true);
+    expect(store.get(KitStoreKey.SkinPackUninstalled)).toBe(false);
+  });
+
+  test('missing bundled resources leave custom files and kit state untouched', () => {
+    const { skillsRoot, store } = createHarness({ withSource: false });
+    const targetDir = path.join(skillsRoot, SkinPackSkillId.BuiltIn);
+    fs.mkdirSync(targetDir);
+    fs.writeFileSync(path.join(targetDir, 'SKILL.md'), '# User skill');
+    syncSkinCreatorSkillOnStartup(skillsRoot, store, null);
+    expect(fs.readFileSync(path.join(targetDir, 'SKILL.md'), 'utf8')).toBe('# User skill');
+    expect(store.get(KitStoreKey.Installed)).toBeUndefined();
   });
 
   test('leaves unrelated kits to the generic handler', async () => {
