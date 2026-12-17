@@ -10,6 +10,7 @@ import { remoteWorkerBuilds } from './remote-workers.config';
 // https://vitejs.dev/config/
 // PORT lets tooling (e.g. browser preview) assign a free port; electron:dev
 // pins 5175 via the --port CLI flag, which overrides server.port anyway.
+const editionDefines = { __XUANJI_OFFLINE__: JSON.stringify(process.env.XUANJI_OFFLINE === '1') };
 const devPort = Number(process.env.PORT ?? '') || 5175;
 // Keep production and development dependency transforms aligned with Electron.
 // The Word layout engine initializes HarfBuzz with top-level await.
@@ -95,6 +96,7 @@ export default defineConfig(({ command }) => {
   const productionMinify = command === 'build' ? 'esbuild' : false;
   return {
   define: {
+    ...editionDefines,
     // KaTeX ESM bundle references this compile-time constant.
     __VERSION__: JSON.stringify(katexVersion),
   },
@@ -106,6 +108,7 @@ export default defineConfig(({ command }) => {
         // 主进程入口文件
         entry: 'src/main/main.ts',
         vite: {
+          define: editionDefines,
           plugins: [silkWasmAssetPlugin()],
           resolve: {
             // Force Node/CJS entries for audio WASM decoders:

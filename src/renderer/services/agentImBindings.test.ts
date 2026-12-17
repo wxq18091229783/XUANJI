@@ -1,5 +1,5 @@
 import { AgentId } from '@shared/agent';
-import { RetainedImPlatform } from '@shared/dshEngine/hostConstants';
+import { RETAINED_IM_PLATFORM_LIST, RetainedImPlatform } from '@shared/dshEngine/hostConstants';
 import { describe, expect, test } from 'vitest';
 
 import { DEFAULT_FEISHU_OPENCLAW_CONFIG, DEFAULT_IM_CONFIG, DEFAULT_TELEGRAM_OPENCLAW_CONFIG } from '../types/im';
@@ -25,21 +25,26 @@ function configured(bindings: Record<string, string> = {}) {
 }
 
 describe('agent editor IM bindings', () => {
+  test.each(['zh', 'en'] as const)('offers no IM apps in %s, even with previously enabled bots', language => {
+    expect(getAgentImPlatforms(null, language)).toEqual([]);
+    expect(getAgentImPlatforms(configured({ [secondKey]: expert }), language)).toEqual([]);
+  });
+
   test('counts enabled visible switches for each agent, including implicit main routes', () => {
     const config = configured({ [secondKey]: expert, 'feishu:disabled': AgentId.Main, 'feishu:removed': AgentId.Main, nim: AgentId.Main });
-    const platforms = getAgentImPlatforms(config, 'zh');
+    const platforms = getAgentImPlatforms(config, 'zh', RETAINED_IM_PLATFORM_LIST);
     expect(getBoundImKeys(platforms, AgentId.Main)).toEqual(new Set([RetainedImPlatform.Weixin, firstKey]));
     expect(getBoundImKeys(platforms, expert)).toEqual(new Set([secondKey]));
-    expect(getBoundImKeys(getAgentImPlatforms(config, 'en'), AgentId.Main)).toContain('telegram:t');
-    expect(getBoundImKeys(getAgentImPlatforms(null, 'en'), AgentId.Main)).toEqual(new Set());
+    expect(getBoundImKeys(getAgentImPlatforms(config, 'en', RETAINED_IM_PLATFORM_LIST), AgentId.Main)).toContain('telegram:t');
+    expect(getBoundImKeys(getAgentImPlatforms(null, 'en', RETAINED_IM_PLATFORM_LIST), AgentId.Main)).toEqual(new Set());
   });
 
   test('resolves full instance, short account, platform and default owners in order', () => {
     const short = `${feishu}:${first.slice(0, 8)}`;
     const config = configured({ [feishu]: expert, [short]: 'other', [firstKey]: AgentId.Main, 'weixin:default': expert });
-    expect(getBoundImKeys(getAgentImPlatforms(config, 'zh'), AgentId.Main)).toEqual(new Set([firstKey]));
+    expect(getBoundImKeys(getAgentImPlatforms(config, 'zh', RETAINED_IM_PLATFORM_LIST), AgentId.Main)).toEqual(new Set([firstKey]));
     delete config.settings.platformAgentBindings[firstKey];
-    const platforms = getAgentImPlatforms(config, 'zh');
+    const platforms = getAgentImPlatforms(config, 'zh', RETAINED_IM_PLATFORM_LIST);
     expect(getBoundImKeys(platforms, 'other')).toEqual(new Set([firstKey]));
     expect(getBoundImKeys(platforms, expert)).toEqual(new Set([secondKey, RetainedImPlatform.Weixin]));
   });

@@ -13,6 +13,7 @@ import {
   type CoworkBrowserAnnotationMessageBatch,
   normalizeBrowserAnnotationBatches,
 } from '@shared/cowork/browserAnnotations';
+import { OFFLINE_EDITION } from '@shared/featureFlags';
 import { ProviderName } from '@shared/providers';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -2888,7 +2889,7 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
     }));
   }, [attachments, dispatch, draftKey, reportPromptControl]);
 
-  const showNewUserWelcomeLockOverlay = showNewUserWelcomeLoginOverlay && !isLoggedIn;
+  const showNewUserWelcomeLockOverlay = !OFFLINE_EDITION && showNewUserWelcomeLoginOverlay && !isLoggedIn;
   const canAcceptFileDrop = !disabled
     && !voiceInputLocksEditing
     && !remoteManaged
@@ -3388,7 +3389,7 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
     </div>
   ) : null;
 
-  const renderVoiceInputButton = (buttonClassName: string, iconClassName: string) => (
+  const renderVoiceInputButton = (buttonClassName: string, iconClassName: string) => OFFLINE_EDITION ? null : (
     <VoiceInputButton
       buttonClassName={buttonClassName}
       iconClassName={iconClassName}

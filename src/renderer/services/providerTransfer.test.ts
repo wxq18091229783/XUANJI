@@ -50,7 +50,7 @@ const legacyKey = (value: string, version: number) => {
 };
 
 const legacyFile = (version: number, entries: Record<string, unknown>) => JSON.stringify({
-  type: EXPORT_FORMAT_TYPE, version,
+  type: 'lobsterai.providers', version,
   encryption: { algorithm: ProviderTransferCrypto.Algorithm, keySource: ProviderTransferCrypto.KeySource, keyDerivation: ProviderTransferCrypto.KeyDerivation },
   providers: entries,
 });
@@ -69,7 +69,11 @@ beforeEach(() => {
 describe('provider export v3', () => {
   test('exports and reads the complete built-in default provider catalog', async () => {
     const defaults = getDefaultProviders();
-    const parsed = parseProvidersImport(await buildProvidersExport(defaults));
+    const raw = await buildProvidersExport(defaults);
+    const parsed = parseProvidersImport(raw);
+    expect(EXPORT_FORMAT_TYPE).toBe('xuanji.providers');
+    const legacy = JSON.stringify({ ...JSON.parse(raw), type: 'lobsterai.providers' });
+    expect(parseProvidersImport(legacy)).toEqual(parsed);
     const restored = await importProviders(parsed, {});
     expect(Object.keys(restored).sort()).toEqual(Object.keys(defaults).sort());
   });
@@ -82,6 +86,7 @@ describe('provider export v3', () => {
     const snapshot = structuredClone(source);
     const json = await buildProvidersExport(source);
     const file = JSON.parse(json);
+    expect(file.type).toBe(EXPORT_FORMAT_TYPE);
     expect(file.version).toBe(ProviderTransferVersion.Current);
     expect(file.mode).toBe(ProviderTransferMode.Configuration);
     for (const secret of [API_KEY, 'OAUTH-SECRET', 'REFRESH-SECRET', 'URL-SECRET', 'QUERY-SECRET', 'HASH-SECRET', 'CUSTOM-SECRET']) {
@@ -97,6 +102,7 @@ describe('provider export v3', () => {
     storage.getItem.mockRejectedValue(new Error('No source-device storage'));
     const source = providers();
     const json = await buildProvidersExport(source, { includeApiKeys: true, password: PASSWORD });
+    expect(JSON.parse(json).type).toBe(EXPORT_FORMAT_TYPE);
     expect(json).not.toContain(API_KEY);
     expect(json).not.toContain(source.openai.baseUrl);
     expect(json).not.toContain('test-model');
@@ -118,6 +124,24 @@ describe('provider export v3', () => {
     decipher.setAuthTag(bytes.subarray(-16));
     const decoded = JSON.parse(Buffer.concat([decipher.update(bytes.subarray(0, -16)), decipher.final()]).toString());
     expect(decoded.openai.apiKey).toBe(API_KEY);
+  });
+
+  test('reads previous encrypted exports with the original authenticated header', async () => {
+    const source = providers();
+    const { type, ...rest } = JSON.parse(await buildProvidersExport(source, { includeApiKeys: true, password: PASSWORD }));
+    expect(type).toBe(EXPORT_FORMAT_TYPE);
+    const header = {
+      type: 'lobsterai.providers', version: rest.version, mode: rest.mode, exportedAt: rest.exportedAt,
+      encryption: { ...rest.encryption, iv: randomBytes(12).toString('base64'), salt: randomBytes(16).toString('base64') },
+    };
+    const { iterations, iv, salt } = header.encryption;
+    const key = pbkdf2Sync(PASSWORD, Buffer.from(salt, 'base64'), iterations, 32, 'sha256');
+    const cipher = createCipheriv('aes-256-gcm', key, Buffer.from(iv, 'base64'));
+    cipher.setAAD(Buffer.from(JSON.stringify(header)));
+    const encrypted = Buffer.concat([cipher.update(JSON.stringify(source)), cipher.final(), cipher.getAuthTag()]).toString('base64');
+    const parsed = parseProvidersImport(JSON.stringify({ ...header, encrypted }));
+    await expect(importProviders(parsed, {}, PASSWORD)).resolves.toEqual(source);
+    await expectFailure(JSON.stringify({ ...header, type, encrypted }), ProviderTransferErrorCode.DecryptFailed);
   });
 
   test('generates a fresh salt, IV and ciphertext for every export', async () => {

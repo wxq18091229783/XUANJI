@@ -115,11 +115,12 @@ export type AgentLegacyIdentityCleanupResult =
     };
 
 export const LegacyAgentName = {
+  Original: 'LobsterAI',
   Main: 'main',
 } as const;
 
 export const DefaultAgentProfile = {
-  Name: 'LobsterAI',
+  Name: 'XUANJI',
 } as const;
 
 export const AgentOwnerKind = {

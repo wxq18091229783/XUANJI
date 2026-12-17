@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+if command -v playwright-cli >/dev/null 2>&1; then
+  exec playwright-cli "$@"
+fi
+
 if ! command -v npx >/dev/null 2>&1; then
   echo "Error: npx is required but not found on PATH." >&2
   exit 1

@@ -9,7 +9,7 @@ import { AuthAccessPolicy } from '../shared/auth/constants';
 import { BrowserPasskeyUiEvent } from '../shared/browserWebAccess/passkeys';
 import { OpenClawQuestion } from '../shared/cowork/openclawQuestion';
 import { DesktopCompanionMainPage } from '../shared/desktopCompanion/constants';
-import { ENABLE_EXPERT_PLAZA_UI, ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC } from '../shared/featureFlags';
+import { ENABLE_EXPERT_PLAZA_UI, ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC, OFFLINE_EDITION } from '../shared/featureFlags';
 import { FeedbackUiEvent } from '../shared/feedback/constants';
 import { ImageCreation } from '../shared/imageCreation/constants';
 import {
@@ -251,7 +251,7 @@ const App: React.FC = () => {
     authSessionStatus,
     enterpriseLoginHidden: enterpriseConfig?.ui?.login === 'hide',
     privacyAgreed,
-    isNewUserOnboardingDismissed,
+    isNewUserOnboardingDismissed: OFFLINE_EDITION || isNewUserOnboardingDismissed,
     isUpdateInteractionBlocked: false,
   });
   const isForcedLoginLoading = authGate.mode === RendererAuthGateMode.Loading;
@@ -1877,7 +1877,7 @@ const App: React.FC = () => {
         <OwnershipHost onOpenTask={handleOpenOwnershipTask} />
         <LegacyHistorySyncModal onOpenTask={handleOpenLegacyTask} />
       </>}
-      <StartupCreditCampaign enabled={privacyAgreed === true && !isEnterpriseAccount} />
+      {!OFFLINE_EDITION && <StartupCreditCampaign enabled={privacyAgreed === true && !isEnterpriseAccount} />}
       <DailyCheckInCelebrationHost />
       {windowsStandaloneTitleBar}
       <div
@@ -1902,7 +1902,7 @@ const App: React.FC = () => {
           taskFilter={taskFilter}
           onTaskFilterChange={handleTaskFilterChange}
           onWidthChange={setSidebarWidth}
-          hideLogin={enterpriseConfig?.ui?.login === 'hide'}
+          hideLogin={OFFLINE_EDITION || enterpriseConfig?.ui?.login === 'hide'}
         />
         <div className="flex-1 min-w-0">
           {/* The main area meets the sidebar edge to edge (no inset card

@@ -14,7 +14,7 @@ import {
   DataMigrationProgressPhase,
   DataMigrationRestoreStatus,
 } from '../../../shared/dataMigration/constants';
-import { APP_DISPLAY_NAME, APP_NAME, DB_FILENAME } from '../../appConstants';
+import { APP_DISPLAY_NAME, APP_ID, APP_NAME, DB_FILENAME } from '../../appConstants';
 import {
   ALLOWED_ARCHIVE_ENTRY_TYPES,
   assertDshStateSummaryMatches,
@@ -156,7 +156,7 @@ export const buildDataMigrationBackupFileName = (date = new Date()): string =>
   `${APP_DISPLAY_NAME}-backup-${formatDataMigrationTimestamp(date)}.tar.gz`;
 
 export const buildDataMigrationRollbackFileName = (date = new Date()): string =>
-  `lobsterai-rollback-${formatDataMigrationTimestamp(date)}.tar.gz`;
+  `${APP_ID}-rollback-${formatDataMigrationTimestamp(date)}.tar.gz`;
 
 export const ensureTarGzFileName = (filePath: string): string => {
   const trimmed = filePath.trim();
@@ -686,7 +686,7 @@ export const inspectMigrationArchiveSync = (
   if (!state.root || state.entryCount <= 0) {
     throw new DataMigrationError(
       DataMigrationErrorCode.CorruptedArchive,
-      'Backup archive is empty or missing LobsterAI user data.',
+      'Backup archive is empty or missing XUANJI user data.',
     );
   }
   if (requireSqliteDatabase && !state.hasSqliteDatabase) {
@@ -859,7 +859,7 @@ const extractTarGzToTempSync = (
     if (!fs.existsSync(sourceRoot) || !fs.statSync(sourceRoot).isDirectory()) {
       throw new DataMigrationError(
         DataMigrationErrorCode.CorruptedArchive,
-        'Backup archive did not extract a valid LobsterAI user data directory.',
+        'Backup archive did not extract a valid XUANJI user data directory.',
       );
     }
     if (options.validateArchiveContent ?? true) {
@@ -918,7 +918,7 @@ const extractTarGzToTempAsync = async (
     if (!fs.existsSync(sourceRoot) || !fs.statSync(sourceRoot).isDirectory()) {
       throw new DataMigrationError(
         DataMigrationErrorCode.CorruptedArchive,
-        'Backup archive did not extract a valid LobsterAI user data directory.',
+        'Backup archive did not extract a valid XUANJI user data directory.',
       );
     }
     if (options.validateArchiveContent ?? true) {

@@ -49,7 +49,7 @@ describe('buildMediaGenerationTurnInstruction', () => {
     expect(instruction).not.toContain('create_draft');
   });
 
-  test('uses the LobsterAI image route for auto media selection', () => {
+  test('uses the XUANJI image route for auto media selection', () => {
     const instruction = buildMediaGenerationTurnInstruction(
       { mode: 'auto', imageModelId: 'image-model' },
       false,
@@ -61,10 +61,10 @@ describe('buildMediaGenerationTurnInstruction', () => {
     expect(instruction).not.toContain('OpenClaw-native image_generate tool');
   });
 
-  test('preserves the media-skill fallback when LobsterAI tools are unavailable', () => {
+  test('preserves the media-skill fallback when XUANJI tools are unavailable', () => {
     const instruction = buildMediaGenerationTurnInstruction(undefined, true);
 
-    expect(instruction).toContain('LobsterAI media generation tools - NOT AVAILABLE');
+    expect(instruction).toContain('XUANJI media generation tools - NOT AVAILABLE');
     expect(instruction).toContain('You may use it');
   });
 });

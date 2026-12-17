@@ -70,7 +70,6 @@ import BrainIcon from './icons/BrainIcon';
 import EditIcon from './icons/EditIcon';
 import MessageCopyIcon from './icons/MessageCopyIcon';
 import PlugIcon from './icons/PlugIcon';
-import IMSettings from './im/IMSettings';
 import BrowserWebAccessSettings from './settings/BrowserWebAccessSettings';
 import { hasCloudSyncAttention } from './settings/CloudSyncSettingsCard';
 import DataMigrationDialogs from './settings/DataMigrationDialogs';
@@ -4873,10 +4872,10 @@ const Settings: React.FC<SettingsProps> = ({
 
       case 'im':
         return (
-          <IMSettings
-            onRegisterDirtyGuard={registerDirtyGuard}
-            requestNavigation={requestGuardedAction}
-          />
+          <div className="flex min-h-full flex-col items-center justify-center gap-3 py-16 text-center text-secondary" role="status">
+            <ChatBubbleLeftIcon aria-hidden="true" className="h-9 w-9 text-muted" />
+            <p className="text-sm">{i18nService.t('imNoApplications')}</p>
+          </div>
         );
 
       case 'plugins':

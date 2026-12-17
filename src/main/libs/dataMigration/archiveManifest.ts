@@ -12,7 +12,7 @@ import {
   DSH_PROFILE_NAME,
   WORKSPACES_DIR_NAME,
 } from '../../../shared/dshEngine/hostConstants';
-import { APP_NAME, DB_FILENAME } from '../../appConstants';
+import { APP_NAME, BACKUP_ROOT_DIRECTORY, DB_FILENAME } from '../../appConstants';
 import { readInstalledProfilePlugins } from '../../ipcHandlers/dshHost/pluginOperations';
 import {
   type CollectedMigrationFile,
@@ -27,7 +27,7 @@ import {
   type SqliteMigrationSummary,
 } from './sqliteMigrationSnapshot';
 
-export const CURRENT_ARCHIVE_ROOT = APP_NAME;
+export const CURRENT_ARCHIVE_ROOT = BACKUP_ROOT_DIRECTORY;
 export const MANIFEST_FILE_NAME = '.lobsterai-migration.json';
 export const ARCHIVE_FORMAT = 'lobsterai-data-migration';
 export const ARCHIVE_ENGINE = 'dsh';
@@ -546,7 +546,7 @@ export const validateMigrationManifestObject = (manifest: MigrationManifest): Mi
   if (manifest.version === 1) {
     throw new DataMigrationError(
       DataMigrationErrorCode.LegacyOpenClawUnsupported,
-      'This backup was exported from the legacy OpenClaw engine and cannot be imported directly. Please upgrade LobsterAI on the original device first, then export a new backup.',
+      'This backup was exported from the legacy OpenClaw engine and cannot be imported directly. Please upgrade XUANJI on the original device first, then export a new backup.',
     );
   }
   if (manifest.version === undefined || !SUPPORTED_DSH_MANIFEST_VERSIONS.has(manifest.version)) {
@@ -755,7 +755,7 @@ export const inspectTarGzStreamAsync = async (
   if (!root || entryCount <= 0) {
     throw new DataMigrationError(
       DataMigrationErrorCode.CorruptedArchive,
-      'Backup archive is empty or missing LobsterAI user data.',
+      'Backup archive is empty or missing XUANJI user data.',
     );
   }
   if (requireSqliteDatabase && !hasSqliteDatabase) {

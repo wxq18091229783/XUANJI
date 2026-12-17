@@ -1,16 +1,33 @@
 import os
 import sys
+from contextlib import closing
 
-from pdf2image import convert_from_path
+
+def render_pages(pdf_path):
+    try:
+        import pypdfium2 as pdfium
+    except ImportError:
+        from pdf2image import convert_from_path
+        yield from convert_from_path(pdf_path, dpi=200)
+        return
+
+    # PDFium ships with the offline runtime. Render one page at a time.
+    with closing(pdfium.PdfDocument(pdf_path)) as document:
+        for page in document:
+            bitmap = page.render(scale=200 / 72)
+            try:
+                yield bitmap.to_pil()
+            finally:
+                bitmap.close()
+                page.close()
 
 
 # Converts each page of a PDF to a PNG image.
 
 
 def convert(pdf_path, output_dir, max_dim=1000):
-    images = convert_from_path(pdf_path, dpi=200)
-
-    for i, image in enumerate(images):
+    count = 0
+    for count, image in enumerate(render_pages(pdf_path), 1):
         # Scale image if needed to keep width/height under `max_dim`
         width, height = image.size
         if width > max_dim or height > max_dim:
@@ -19,11 +36,11 @@ def convert(pdf_path, output_dir, max_dim=1000):
             new_height = int(height * scale_factor)
             image = image.resize((new_width, new_height))
         
-        image_path = os.path.join(output_dir, f"page_{i+1}.png")
+        image_path = os.path.join(output_dir, f"page_{count}.png")
         image.save(image_path)
-        print(f"Saved page {i+1} as {image_path} (size: {image.size})")
+        print(f"Saved page {count} as {image_path} (size: {image.size})")
 
-    print(f"Converted {len(images)} pages to PNG images")
+    print(f"Converted {count} pages to PNG images")
 
 
 if __name__ == "__main__":

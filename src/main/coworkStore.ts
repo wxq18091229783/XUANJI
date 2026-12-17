@@ -2,7 +2,6 @@ import Database from 'better-sqlite3';
 import crypto from 'crypto';
 import { app } from 'electron';
 import fs from 'fs';
-import os from 'os';
 import path from 'path';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -99,6 +98,7 @@ import { buildIncreasedForkTitle } from './libs/coworkForkTitle';
 import { deriveForkToolUseId } from './libs/coworkForkToolUseIds';
 import { CoworkMessageEditStore } from './libs/coworkMessageEditStore';
 import { CoworkMessageVersionStore } from './libs/coworkMessageVersionStore';
+import { getDefaultCoworkProjectDirectory } from './libs/coworkWorkingDirectory';
 import { readTranscriptPageRows } from './libs/dsh/dshTranscriptPageRows';
 import { LocalDshSessionDeletions } from './libs/dsh/localDshSessionDeletions';
 import { compactMessageMetadataMedia } from './libs/mediaMetadataCompaction';
@@ -128,11 +128,6 @@ const VISIBLE_COWORK_SESSION_SQL = `${VISIBLE_SUBAGENT_SESSION_SQL} AND ${UNFOLD
  */
 const serializeMessageMetadata = (metadata: CoworkMessageMetadata | null | undefined): string | null =>
   metadata ? JSON.stringify(compactMessageMetadataMedia(metadata)) : null;
-
-// Default working directory for new users
-const getDefaultWorkingDirectory = (): string => {
-  return path.join(os.homedir(), 'lobsterai', 'project');
-};
 
 const TASK_WORKSPACE_CONTAINER_DIR = '.lobsterai-tasks';
 
@@ -2864,7 +2859,7 @@ export class CoworkStore {
       timestamp: row.created_at,
       preview: getCoworkRailPreview(
         row.preview_content,
-        row.type === 'user' ? `Turn ${index + 1}` : 'LobsterAI',
+        row.type === 'user' ? `Turn ${index + 1}` : 'XUANJI',
         COWORK_RAIL_TOOLTIP_PREVIEW_MAX_LENGTH,
       ),
       contentLen: row.content_len,
@@ -3390,7 +3385,7 @@ export class CoworkStore {
     const cfg = new Map(configRows.map(r => [r.key, r.value]));
 
     return {
-      workingDirectory: cfg.get('workingDirectory') || getDefaultWorkingDirectory(),
+      workingDirectory: cfg.get('workingDirectory') || getDefaultCoworkProjectDirectory(),
       systemPrompt: getDefaultSystemPrompt(),
       executionMode: parseExecutionMode(cfg.get('executionMode')),
       agentEngine: 'dsh' as CoworkAgentEngine,

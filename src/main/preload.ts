@@ -262,7 +262,6 @@ import { SubscriptionTrialIpc } from '../shared/subscriptionTrial/constants';
 import { createMessageSpeechBridge } from './conversation/messageSpeechPreload';
 import { createLanguageToolsBridge } from './desktopCompanion/languageToolsPreload';
 import { createImageEditingBridge } from './imageEditingPreload';
-import { NimQrLoginIpc } from './ipcHandlers/nimQrLogin';
 import { createOfficeBridges } from './office/officePreloadBridges';
 import { createWordPanelBridge } from './office/word/wordPanelPreloadBridge';
 import { OpenClawSessionIpc } from './openclawSession/constants';
@@ -1708,111 +1707,12 @@ contextBridge.exposeInMainWorld('electron', {
     // OpenClaw config schema
     getOpenClawConfigSchema: () => ipcRenderer.invoke('im:openclaw:config-schema'),
 
-    // Weixin QR login
-    weixinQrLoginStart: () => ipcRenderer.invoke(ImIpcChannel.WeixinQrLoginStart),
-    weixinQrLoginWait: (sessionKey?: string) =>
-      ipcRenderer.invoke(ImIpcChannel.WeixinQrLoginWait, sessionKey),
-
-    // POPO QR login
-    popoQrLoginStart: () => ipcRenderer.invoke(ImIpcChannel.PopoQrLoginStart),
-    popoQrLoginPoll: (taskToken: string) => ipcRenderer.invoke(ImIpcChannel.PopoQrLoginPoll, taskToken),
-
-    // POPO Multi-Instance
-    addPopoInstance: (name: string) => ipcRenderer.invoke(ImIpcChannel.PopoInstanceAdd, name),
-    deletePopoInstance: (instanceId: string) =>
-      ipcRenderer.invoke(ImIpcChannel.PopoInstanceDelete, instanceId),
-    setPopoInstanceConfig: (
-      instanceId: string,
-      config: Record<string, unknown>,
-      options?: { syncGateway?: boolean; restartGatewayIfRunning?: boolean; markRestartOnSave?: boolean },
-    ) => ipcRenderer.invoke(ImIpcChannel.PopoInstanceConfigSet, instanceId, config, options),
-
     // Pairing
     listPairingRequests: (platform: string) => ipcRenderer.invoke(ImIpcChannel.PairingList, platform),
     approvePairingCode: (platform: string, code: string) =>
       ipcRenderer.invoke(ImIpcChannel.PairingApprove, platform, code),
     rejectPairingRequest: (platform: string, code: string) =>
       ipcRenderer.invoke(ImIpcChannel.PairingReject, platform, code),
-
-    // DingTalk Multi-Instance
-    addDingTalkInstance: (name: string) => ipcRenderer.invoke(ImIpcChannel.DingTalkInstanceAdd, name),
-    deleteDingTalkInstance: (instanceId: string) =>
-      ipcRenderer.invoke(ImIpcChannel.DingTalkInstanceDelete, instanceId),
-    setDingTalkInstanceConfig: (
-      instanceId: string,
-      config: any,
-      options?: { syncGateway?: boolean; restartGatewayIfRunning?: boolean; markRestartOnSave?: boolean },
-    ) => ipcRenderer.invoke(ImIpcChannel.DingTalkInstanceConfigSet, instanceId, config, options),
-
-    // NIM Multi-Instance
-    addNimInstance: (name: string) => ipcRenderer.invoke(ImIpcChannel.NimInstanceAdd, name),
-    deleteNimInstance: (instanceId: string) =>
-      ipcRenderer.invoke(ImIpcChannel.NimInstanceDelete, instanceId),
-    setNimInstanceConfig: (
-      instanceId: string,
-      config: any,
-      options?: { syncGateway?: boolean; restartGatewayIfRunning?: boolean; markRestartOnSave?: boolean },
-    ) =>
-      ipcRenderer.invoke(ImIpcChannel.NimInstanceConfigSet, instanceId, config, options),
-    nimQrLoginStart: () => ipcRenderer.invoke(NimQrLoginIpc.Start),
-    nimQrLoginPoll: (uuid: string) => ipcRenderer.invoke(NimQrLoginIpc.Poll, uuid),
-
-    // QQ Multi-Instance
-    addQQInstance: (name: string) => ipcRenderer.invoke(ImIpcChannel.QQInstanceAdd, name),
-    deleteQQInstance: (instanceId: string) =>
-      ipcRenderer.invoke(ImIpcChannel.QQInstanceDelete, instanceId),
-    setQQInstanceConfig: (instanceId: string, config: any, options?: { syncGateway?: boolean; restartGatewayIfRunning?: boolean; markRestartOnSave?: boolean }) =>
-      ipcRenderer.invoke(ImIpcChannel.QQInstanceConfigSet, instanceId, config, options),
-
-    // Feishu Multi-Instance
-    addFeishuInstance: (name: string) => ipcRenderer.invoke(ImIpcChannel.FeishuInstanceAdd, name),
-    deleteFeishuInstance: (instanceId: string) =>
-      ipcRenderer.invoke(ImIpcChannel.FeishuInstanceDelete, instanceId),
-    setFeishuInstanceConfig: (
-      instanceId: string,
-      config: any,
-      options?: { syncGateway?: boolean; restartGatewayIfRunning?: boolean; markRestartOnSave?: boolean },
-    ) => ipcRenderer.invoke(ImIpcChannel.FeishuInstanceConfigSet, instanceId, config, options),
-
-    // Email Multi-Instance
-    addEmailInstance: (name: string) => ipcRenderer.invoke(ImIpcChannel.EmailInstanceAdd, name),
-    deleteEmailInstance: (instanceId: string) =>
-      ipcRenderer.invoke(ImIpcChannel.EmailInstanceDelete, instanceId),
-    setEmailInstanceConfig: (
-      instanceId: string,
-      config: any,
-      options?: { syncGateway?: boolean; restartGatewayIfRunning?: boolean; markRestartOnSave?: boolean },
-    ) => ipcRenderer.invoke(ImIpcChannel.EmailInstanceConfigSet, instanceId, config, options),
-
-    // WeCom Multi-Instance
-    addWecomInstance: (name: string) => ipcRenderer.invoke(ImIpcChannel.WecomInstanceAdd, name),
-    deleteWecomInstance: (instanceId: string) =>
-      ipcRenderer.invoke(ImIpcChannel.WecomInstanceDelete, instanceId),
-    setWecomInstanceConfig: (
-      instanceId: string,
-      config: any,
-      options?: { syncGateway?: boolean; restartGatewayIfRunning?: boolean; markRestartOnSave?: boolean },
-    ) => ipcRenderer.invoke(ImIpcChannel.WecomInstanceConfigSet, instanceId, config, options),
-
-    // Telegram Multi-Instance
-    addTelegramInstance: (name: string) => ipcRenderer.invoke(ImIpcChannel.TelegramInstanceAdd, name),
-    deleteTelegramInstance: (instanceId: string) =>
-      ipcRenderer.invoke(ImIpcChannel.TelegramInstanceDelete, instanceId),
-    setTelegramInstanceConfig: (
-      instanceId: string,
-      config: any,
-      options?: { syncGateway?: boolean; restartGatewayIfRunning?: boolean; markRestartOnSave?: boolean },
-    ) => ipcRenderer.invoke(ImIpcChannel.TelegramInstanceConfigSet, instanceId, config, options),
-
-    // Discord Multi-Instance
-    addDiscordInstance: (name: string) => ipcRenderer.invoke(ImIpcChannel.DiscordInstanceAdd, name),
-    deleteDiscordInstance: (instanceId: string) =>
-      ipcRenderer.invoke(ImIpcChannel.DiscordInstanceDelete, instanceId),
-    setDiscordInstanceConfig: (
-      instanceId: string,
-      config: any,
-      options?: { syncGateway?: boolean; restartGatewayIfRunning?: boolean; markRestartOnSave?: boolean },
-    ) => ipcRenderer.invoke(ImIpcChannel.DiscordInstanceConfigSet, instanceId, config, options),
 
     // Event listeners
     onStatusChange: (callback: (status: any) => void) => {
@@ -1961,53 +1861,6 @@ contextBridge.exposeInMainWorld('electron', {
       ipcRenderer.invoke(CoworkIpcChannel.GetMediaModels, type) as Promise<{ success: boolean; models?: unknown[]; error?: string }>,
     getTaskStatus: (taskId: number, type: 'image' | 'video') =>
       ipcRenderer.invoke('media:getTaskStatus', taskId, type) as Promise<{ success: boolean; task?: unknown; error?: string }>,
-  },
-  feishu: {
-    install: {
-      qrcode: (isLark: boolean) =>
-        ipcRenderer.invoke('feishu:install:qrcode', { isLark }) as Promise<{
-          url: string;
-          deviceCode: string;
-          interval: number;
-          expireIn: number;
-        }>,
-      poll: (deviceCode: string) =>
-        ipcRenderer.invoke('feishu:install:poll', { deviceCode }) as Promise<{
-          done: boolean;
-          appId?: string;
-          appSecret?: string;
-          domain?: string;
-          error?: string;
-        }>,
-      verify: (appId: string, appSecret: string) =>
-        ipcRenderer.invoke('feishu:install:verify', { appId, appSecret }) as Promise<{
-          success: boolean;
-          error?: string;
-        }>,
-    },
-  },
-  dingtalk: {
-    install: {
-      qrcode: () =>
-        ipcRenderer.invoke('dingtalk:install:qrcode') as Promise<{
-          url: string;
-          deviceCode: string;
-          interval: number;
-          expireIn: number;
-        }>,
-      poll: (deviceCode: string) =>
-        ipcRenderer.invoke('dingtalk:install:poll', { deviceCode }) as Promise<{
-          done: boolean;
-          clientId?: string;
-          clientSecret?: string;
-          error?: string;
-        }>,
-      verify: (clientId: string, clientSecret: string) =>
-        ipcRenderer.invoke('dingtalk:install:verify', { clientId, clientSecret }) as Promise<{
-          success: boolean;
-          error?: string;
-        }>,
-    },
   },
   githubCopilot: {
     requestDeviceCode: () =>

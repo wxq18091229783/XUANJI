@@ -1,15 +1,13 @@
-import { RETAINED_IM_PLATFORM_LIST, type RetainedImPlatform } from '@shared/dshEngine/hostConstants';
+import type { RetainedImPlatform } from '@shared/dshEngine/hostConstants';
+import { IM_BOT_APPLICATIONS } from '@shared/im/constants';
 import { PlatformRegistry } from '@shared/platform';
 
-const RETAINED_IM_SET = new Set<string>(RETAINED_IM_PLATFORM_LIST);
-
-/**
- * Return visible IM platforms for the active locale, restricted to the
- * retained platforms (`@lobsterai/dsh-channels`).
- */
-export const getVisibleIMPlatforms = (language: 'zh' | 'en'): readonly RetainedImPlatform[] => {
+export const getVisibleIMPlatforms = (
+  language: 'zh' | 'en',
+  applications = IM_BOT_APPLICATIONS,
+): readonly RetainedImPlatform[] => {
   const candidates = language === 'zh'
     ? PlatformRegistry.platformsByRegion('china')
     : PlatformRegistry.platforms;
-  return candidates.filter((platform): platform is RetainedImPlatform => RETAINED_IM_SET.has(platform));
+  return candidates.filter((platform): platform is RetainedImPlatform => applications.some(id => id === platform));
 };

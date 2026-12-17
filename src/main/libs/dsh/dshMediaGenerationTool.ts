@@ -27,7 +27,7 @@ const videoPollSchedule = [
 ];
 const imageTool: DshHostToolDescriptor = {
   name: MediaGenerationTool.Image,
-  description: 'Generate or edit images requested by the user through their LobsterAI image model. List available models with list. Check an existing task with status. Never resubmit a pending task. Only saved files are finished images.',
+  description: 'Generate or edit images requested by the user through their XUANJI image model. List available models with list. Check an existing task with status. Never resubmit a pending task. Only saved files are finished images.',
   timeoutMs: savedImageWaitMs + foregroundWaitMs,
   inputSchema: {
     type: 'object',
@@ -62,7 +62,7 @@ const imageTool: DshHostToolDescriptor = {
 
 const videoTool: DshHostToolDescriptor = {
   name: MediaGenerationTool.Video,
-  description: 'Generate a video with the selected LobsterAI model. The desktop asks the user to confirm the quote. If it expires or the user declines, end this turn and wait for a new user request. Check status only with a returned task ID. Cancel a queued task only at the user’s request.',
+  description: 'Generate a video with the selected XUANJI model. The desktop asks the user to confirm the quote. If it expires or the user declines, end this turn and wait for a new user request. Check status only with a returned task ID. Cancel a queued task only at the user’s request.',
   timeoutMs: savedVideoWaitMs + foregroundWaitMs,
   inputSchema: {
     type: 'object',
@@ -111,10 +111,10 @@ export function buildDshMediaTurnInstruction(
     && (selection.mode === MediaSelectionMode.Video || selection.mode === MediaSelectionMode.Auto);
   const instructions = [
     'For a LobsterAI or unspecified watermark, use erase with eraseTarget lobsterai_watermark. A match is free, even with image generation off. On template mismatch the desktop handles the model edit in the same call. For a known third-party mark such as WorkBuddy, use erase_watermark directly. Use the saved image if a link has expired. Track any returned task ID.',
-    useImage ? `For an explicit request to generate or edit an image, use ${MediaGenerationTool.Image} with the selected LobsterAI model ${JSON.stringify(image)}.`
-      : 'LobsterAI image generation is unavailable for this turn.',
-    useVideo ? `For an explicit video generation request, use ${MediaGenerationTool.Video} with the selected LobsterAI model ${JSON.stringify(video)}. List its capabilities before generation. The desktop collects confirmation and verifies the saved file. Once status returns its file link, reply with that exact link. Use shell or file tools only for further work the user explicitly requests.`
-      : 'LobsterAI video generation is unavailable for this turn.',
+    useImage ? `For an explicit request to generate or edit an image, use ${MediaGenerationTool.Image} with the selected XUANJI model ${JSON.stringify(image)}.`
+      : 'XUANJI image generation is unavailable for this turn.',
+    useVideo ? `For an explicit video generation request, use ${MediaGenerationTool.Video} with the selected XUANJI model ${JSON.stringify(video)}. List its capabilities before generation. The desktop collects confirmation and verifies the saved file. Once status returns its file link, reply with that exact link. Use shell or file tools only for further work the user explicitly requests.`
+      : 'XUANJI video generation is unavailable for this turn.',
     'A preference alone does not authorize spending credits. Do not use another paid provider. Generate one output unless requested otherwise. Use status for an existing task and never resubmit a pending task.',
   ];
   const references = refs?.filter(ref => (useVideo || (useImage && ref.mediaType === 'image')) && (ref.localPath || ref.remoteUrl))
@@ -133,7 +133,7 @@ export function createDshMediaGenerationProvider(
     async execute(tool, args, context) {
       if ((tool !== MediaGenerationTool.Image && tool !== MediaGenerationTool.Video && tool !== SkinToolName.Manage)
         || !context.coworkSessionId?.trim() || !context.callId?.trim()) {
-        throw new Error('Media generation requires a bound LobsterAI conversation and tool call.');
+        throw new Error('Media generation requires a bound XUANJI conversation and tool call.');
       }
       const request: MediaGenerationRequest = {
         tool, args, signal: context.signal,

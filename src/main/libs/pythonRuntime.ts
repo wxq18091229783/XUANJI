@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 
 import { cpRecursiveSync } from '../fsCompat';
+import { appendExpertRuntime } from './expertRuntime';
 import { applyPythonEncodingDefaults } from './pythonEncodingEnv';
 import { repairPipShims } from './pythonPipShim';
 
@@ -212,6 +213,10 @@ export function getUserPythonRoot(): string {
 }
 
 export function appendPythonRuntimeToEnv(env: Record<string, string | undefined>): Record<string, string | undefined> {
+  if (process.platform === 'win32' || process.platform === 'linux') {
+    const resources = app.isPackaged ? process.resourcesPath : app.getAppPath();
+    if (appendExpertRuntime(env, path.join(app.getPath('userData'), 'runtimes'), resources)) return env;
+  }
   if (process.platform !== 'win32') {
     return env;
   }

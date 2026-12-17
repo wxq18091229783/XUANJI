@@ -5,6 +5,7 @@ import fs from 'fs';
 import fsPromises from 'fs/promises';
 import path from 'path';
 
+import { APP_ID } from '../../shared/app/constants';
 import { CompanionAppCategory, normalizeCompanionAppId } from '../../shared/desktopCompanion/appCategories';
 import { type DesktopCompanionAttachment } from '../../shared/desktopCompanion/constants';
 import {
@@ -229,7 +230,7 @@ function defaultReadClipboard(): ClipboardProbeResult {
 }
 
 async function defaultSaveClipboardImage(pngBuffer: Buffer): Promise<string> {
-  const directory = path.join(app.getPath('temp'), 'lobsterai', 'attachments');
+  const directory = path.join(app.getPath('temp'), APP_ID, 'attachments');
   await fsPromises.mkdir(directory, { recursive: true });
   const filePath = path.join(directory, `clipboard-${randomUUID()}.png`);
   await fsPromises.writeFile(filePath, pngBuffer, { mode: 0o600 });

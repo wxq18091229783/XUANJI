@@ -4,6 +4,7 @@ import { app, type BrowserWindow, desktopCapturer, ipcMain, type NativeImage, na
 import fs from 'fs/promises';
 import path from 'path';
 
+import { APP_ID } from '../../shared/app/constants';
 import { type DesktopCompanionAttachment, DesktopCompanionSurface } from '../../shared/desktopCompanion/constants';
 import { companionScreenshotCrop, CompanionScreenshotIpc } from '../../shared/desktopCompanion/screenshot';
 import { MediaAccessStatus, SystemPermissionStatus } from '../../shared/permissions/constants';
@@ -157,7 +158,7 @@ export class CompanionScreenshotController {
       });
       this.closeFrames();
       if (!image || this.disposed) return null;
-      const directory = path.join(app.getPath('temp'), 'lobsterai', 'attachments');
+      const directory = path.join(app.getPath('temp'), APP_ID, 'attachments');
       await fs.mkdir(directory, { recursive: true });
       const filePath = path.join(directory, `screenshot-${randomUUID()}.png`);
       await fs.writeFile(filePath, image.toPNG(), { mode: 0o600 });

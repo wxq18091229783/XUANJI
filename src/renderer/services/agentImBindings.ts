@@ -1,6 +1,7 @@
 import { AgentId } from '@shared/agent';
 import { RetainedImPlatform } from '@shared/dshEngine/hostConstants';
 import { DEFAULT_IM_INSTANCE_ID, getConfiguredImAgent, resolveImAgentBinding } from '@shared/im/agentBinding';
+import { IM_BOT_APPLICATIONS } from '@shared/im/constants';
 
 import type { IMGatewayConfig } from '../types/im';
 import { getVisibleIMPlatforms } from '../utils/regionFilter';
@@ -16,9 +17,13 @@ export interface AgentImPlatform {
   channels: AgentImChannel[];
 }
 
-export function getAgentImPlatforms(config: IMGatewayConfig | null, language: 'zh' | 'en'): AgentImPlatform[] {
+export function getAgentImPlatforms(
+  config: IMGatewayConfig | null,
+  language: 'zh' | 'en',
+  applications = IM_BOT_APPLICATIONS,
+): AgentImPlatform[] {
   const bindings = config?.settings?.platformAgentBindings;
-  return getVisibleIMPlatforms(language).map(platform => {
+  return getVisibleIMPlatforms(language, applications).map(platform => {
     if (platform === RetainedImPlatform.Weixin) {
       const channels = config?.weixin?.enabled
         ? [{ key: platform, configuredAgentId: getConfiguredImAgent(bindings, platform, DEFAULT_IM_INSTANCE_ID) }]

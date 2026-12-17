@@ -2022,51 +2022,6 @@ interface IElectronAPI {
       };
       error?: string;
     }>;
-    weixinQrLoginStart: () => Promise<{
-      success: boolean;
-      qrDataUrl?: string;
-      message: string;
-      sessionKey?: string;
-    }>;
-    weixinQrLoginWait: (sessionKey?: string) => Promise<{
-      success: boolean;
-      connected: boolean;
-      message: string;
-      accountId?: string;
-      alreadyConnected?: boolean;
-    }>;
-
-    // POPO QR login
-    popoQrLoginStart: () => Promise<{
-      success: boolean;
-      qrUrl?: string;
-      taskToken?: string;
-      timeoutMs?: number;
-      message?: string;
-    }>;
-    popoQrLoginPoll: (taskToken: string) => Promise<{
-      success: boolean;
-      appKey?: string;
-      appSecret?: string;
-      aesKey?: string;
-      message: string;
-    }>;
-
-    // POPO Multi-Instance
-    addPopoInstance: (
-      name: string,
-    ) => Promise<{
-      success: boolean;
-      instance?: import('./im').PopoInstanceConfig;
-      error?: string;
-    }>;
-    deletePopoInstance: (instanceId: string) => Promise<{ success: boolean; error?: string }>;
-    setPopoInstanceConfig: (
-      instanceId: string,
-      config: Record<string, unknown>,
-      options?: { syncGateway?: boolean; restartGatewayIfRunning?: boolean; markRestartOnSave?: boolean },
-    ) => Promise<{ success: boolean; error?: string }>;
-
     listPairingRequests: (platform: string) => Promise<{
       success: boolean;
       requests: Array<{
@@ -2086,96 +2041,6 @@ interface IElectronAPI {
     rejectPairingRequest: (
       platform: string,
       code: string,
-    ) => Promise<{ success: boolean; error?: string }>;
-    nimQrLoginStart: () => Promise<{
-      uuid: string;
-      qrValue: string;
-      expiresIn: number;
-      pollInterval: number;
-      credentialKind: 'split';
-      rawData: Record<string, unknown> | null;
-    }>;
-    nimQrLoginPoll: (uuid: string) => Promise<{
-      status: 'pending' | 'success' | 'failed';
-      credentials?: {
-        appKey: string;
-        account: string;
-        token: string;
-      };
-      errorCode?: string;
-      error?: string;
-    }>;
-    addNimInstance: (
-      name: string,
-    ) => Promise<{ success: boolean; instance?: NimInstanceConfig; error?: string }>;
-    deleteNimInstance: (instanceId: string) => Promise<{ success: boolean; error?: string }>;
-    setNimInstanceConfig: (
-      instanceId: string,
-      config: any,
-      options?: { syncGateway?: boolean; restartGatewayIfRunning?: boolean; markRestartOnSave?: boolean },
-    ) => Promise<{ success: boolean; error?: string }>;
-    addQQInstance: (
-      name: string,
-    ) => Promise<{ success: boolean; instance?: QQInstanceConfig; error?: string }>;
-    deleteQQInstance: (instanceId: string) => Promise<{ success: boolean; error?: string }>;
-    setQQInstanceConfig: (
-      instanceId: string,
-      config: any,
-      options?: { syncGateway?: boolean; restartGatewayIfRunning?: boolean; markRestartOnSave?: boolean },
-    ) => Promise<{ success: boolean; error?: string }>;
-    addFeishuInstance: (
-      name: string,
-    ) => Promise<{ success: boolean; instance?: FeishuInstanceConfig; error?: string }>;
-    deleteFeishuInstance: (instanceId: string) => Promise<{ success: boolean; error?: string }>;
-    setFeishuInstanceConfig: (
-      instanceId: string,
-      config: any,
-      options?: { syncGateway?: boolean; restartGatewayIfRunning?: boolean; markRestartOnSave?: boolean },
-    ) => Promise<{ success: boolean; error?: string }>;
-    addDingTalkInstance: (
-      name: string,
-    ) => Promise<{ success: boolean; instance?: DingTalkInstanceConfig; error?: string }>;
-    deleteDingTalkInstance: (instanceId: string) => Promise<{ success: boolean; error?: string }>;
-    setDingTalkInstanceConfig: (
-      instanceId: string,
-      config: any,
-      options?: { syncGateway?: boolean; restartGatewayIfRunning?: boolean; markRestartOnSave?: boolean },
-    ) => Promise<{ success: boolean; error?: string }>;
-    addEmailInstance: (
-      name: string,
-    ) => Promise<{ success: boolean; instance?: EmailInstanceConfig; error?: string }>;
-    deleteEmailInstance: (instanceId: string) => Promise<{ success: boolean; error?: string }>;
-    setEmailInstanceConfig: (
-      instanceId: string,
-      config: any,
-      options?: { syncGateway?: boolean; restartGatewayIfRunning?: boolean; markRestartOnSave?: boolean },
-    ) => Promise<{ success: boolean; error?: string }>;
-    addWecomInstance: (
-      name: string,
-    ) => Promise<{ success: boolean; instance?: WecomInstanceConfig; error?: string }>;
-    deleteWecomInstance: (instanceId: string) => Promise<{ success: boolean; error?: string }>;
-    setWecomInstanceConfig: (
-      instanceId: string,
-      config: any,
-      options?: { syncGateway?: boolean; restartGatewayIfRunning?: boolean; markRestartOnSave?: boolean },
-    ) => Promise<{ success: boolean; error?: string }>;
-    addTelegramInstance: (
-      name: string,
-    ) => Promise<{ success: boolean; instance?: TelegramInstanceConfig; error?: string }>;
-    deleteTelegramInstance: (instanceId: string) => Promise<{ success: boolean; error?: string }>;
-    setTelegramInstanceConfig: (
-      instanceId: string,
-      config: any,
-      options?: { syncGateway?: boolean; restartGatewayIfRunning?: boolean; markRestartOnSave?: boolean },
-    ) => Promise<{ success: boolean; error?: string }>;
-    addDiscordInstance: (
-      name: string,
-    ) => Promise<{ success: boolean; instance?: DiscordInstanceConfig; error?: string }>;
-    deleteDiscordInstance: (instanceId: string) => Promise<{ success: boolean; error?: string }>;
-    setDiscordInstanceConfig: (
-      instanceId: string,
-      config: any,
-      options?: { syncGateway?: boolean; restartGatewayIfRunning?: boolean; markRestartOnSave?: boolean },
     ) => Promise<{ success: boolean; error?: string }>;
     onStatusChange: (callback: (status: IMGatewayStatus) => void) => () => void;
     onMessageReceived: (callback: (message: IMMessage) => void) => () => void;
@@ -2519,53 +2384,6 @@ interface IElectronAPI {
     send: (status: 'online' | 'offline') => void;
   };
   qwen: Record<string, never>;
-  feishu: {
-    install: {
-      qrcode: (isLark: boolean) => Promise<{
-        url: string;
-        deviceCode: string;
-        interval: number;
-        expireIn: number;
-      }>;
-      poll: (deviceCode: string) => Promise<{
-        done: boolean;
-        appId?: string;
-        appSecret?: string;
-        domain?: string;
-        error?: string;
-      }>;
-      verify: (
-        appId: string,
-        appSecret: string,
-      ) => Promise<{
-        success: boolean;
-        error?: string;
-      }>;
-    };
-  };
-  dingtalk: {
-    install: {
-      qrcode: () => Promise<{
-        url: string;
-        deviceCode: string;
-        interval: number;
-        expireIn: number;
-      }>;
-      poll: (deviceCode: string) => Promise<{
-        done: boolean;
-        clientId?: string;
-        clientSecret?: string;
-        error?: string;
-      }>;
-      verify: (
-        clientId: string,
-        clientSecret: string,
-      ) => Promise<{
-        success: boolean;
-        error?: string;
-      }>;
-    };
-  };
   githubCopilot: {
     requestDeviceCode: () => Promise<{
       userCode: string;

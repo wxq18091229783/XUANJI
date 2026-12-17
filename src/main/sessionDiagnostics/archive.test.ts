@@ -84,7 +84,7 @@ describe('sessionDiagnosticsArchive', () => {
     });
 
     expect(fileName).toBe(
-      'lobsterai-diagnostics-LOFTER content safety review Prompt-session--20260703-010203.zip',
+      'xuanji-diagnostics-LOFTER content safety review Prompt-session--20260703-010203.zip',
     );
   });
 
@@ -96,9 +96,9 @@ describe('sessionDiagnosticsArchive', () => {
     });
 
     expect(fileName).toBe(
-      `lobsterai-diagnostics-CON ${'会'.repeat(36)}-session--20260703-010203.zip`,
+      `xuanji-diagnostics-CON ${'会'.repeat(36)}-session--20260703-010203.zip`,
     );
-    expect(Array.from(fileName)).toHaveLength(91);
+    expect(Array.from(fileName)).toHaveLength(88);
     expect(fileName).not.toMatch(/[<>:"/\\|?*\u0000-\u001F\u200B]/);
   });
 
@@ -118,6 +118,8 @@ describe('sessionDiagnosticsArchive', () => {
       'agent.json',
       'stats.json',
     ]);
+
+    expect(JSON.parse(entries[0].content)).toMatchObject({ packageType: 'xuanji-session-diagnostics' });
 
     const messages = entries.find((entry) => entry.archiveName === 'messages.jsonl')?.content.trim().split('\n');
     expect(messages).toHaveLength(3);

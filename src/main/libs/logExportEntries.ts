@@ -3,6 +3,7 @@ import path from 'node:path';
 
 import { app } from 'electron';
 
+import { APP_ID } from '../../shared/app/constants';
 import { DSH_PROFILE_DIR_NAME } from '../../shared/dshEngine/hostConstants';
 import { getRecentComputerUseLogEntries } from '../computerUse/computerUseLogs';
 import { getRecentMainLogEntries } from '../logger';
@@ -28,11 +29,13 @@ export function buildLogExportEntries(options: {
   const platform = options.platform ?? process.platform;
   const optionalEntries: LogArchiveEntry[] = [
     { archiveName: 'dsh.log', filePath: path.join(options.userDataDir, DSH_PROFILE_DIR_NAME, 'dsh.log') },
-    ...(platform === 'win32' ? [{
-      archiveName: 'install-timing.log',
-      filePath: path.join(options.appDataDir, 'LobsterAI', 'install-timing.log'),
-    }] : []),
   ];
+  if (platform === 'win32') {
+    const filePath = [APP_ID, 'LobsterAI']
+      .map(name => path.join(options.appDataDir, name, 'install-timing.log'))
+      .find(isExistingRegularFile);
+    if (filePath) optionalEntries.push({ archiveName: 'install-timing.log', filePath });
+  }
 
   return [
     ...options.mainLogEntries,

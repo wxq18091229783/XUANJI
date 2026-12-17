@@ -452,7 +452,7 @@ test('inspectMigrationArchive rejects legacy Windows PowerShell archive root', (
     cwd: root,
   }, ['AppData']);
 
-  expect(() => inspectMigrationArchiveSync(archivePath)).toThrow(/does not contain LobsterAI user data/);
+  expect(() => inspectMigrationArchiveSync(archivePath)).toThrow(/does not contain XUANJI user data/);
 });
 
 test('inspectMigrationArchive rejects archives without a migration manifest', () => {
@@ -1441,8 +1441,9 @@ test('async backup -> streaming preview -> restore handles lobster_scheduled_tas
   ]);
 
   // Rollback directory rotated to 2 newest files (oldest 20260101 removed)
-  const remainingRollbacks = fs.readdirSync(rollbackRoot).filter(f => f.startsWith('lobsterai-rollback-'));
+  const remainingRollbacks = fs.readdirSync(rollbackRoot).filter(f => /^(?:xuanji|lobsterai)-rollback-/.test(f));
   expect(remainingRollbacks).toHaveLength(2);
+  expect(remainingRollbacks.some(name => name.startsWith('xuanji-rollback-'))).toBe(true);
   expect(remainingRollbacks).not.toContain('lobsterai-rollback-20260101-000001.tar.gz');
 });
 

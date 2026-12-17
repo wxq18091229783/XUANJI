@@ -16,6 +16,7 @@ import {
   normalizeSubagentCollaborationMode,
   SubagentCollaborationMode,
 } from '@shared/agent';
+import { IM_BOT_APPLICATIONS } from '@shared/im/constants';
 import { ProviderName } from '@shared/providers';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
@@ -462,9 +463,11 @@ const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({ agentId, onClos
 
     setImConfig(null);
     setDraftBoundKeys(null);
-    void imService.loadConfig().then(cfg => {
-      if (!cancelled) setImConfig(cfg);
-    });
+    if (IM_BOT_APPLICATIONS.length > 0) {
+      void imService.loadConfig().then(cfg => {
+        if (!cancelled) setImConfig(cfg);
+      });
+    }
 
     return () => {
       cancelled = true;
@@ -1292,39 +1295,40 @@ const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({ agentId, onClos
               {i18nService.t('agentSettingsAdvancedDivider')}
             </h3>
             <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
-              {/* IM Channels */}
-              <div>
-                <button
-                  type="button"
-                  aria-expanded={showImSection}
-                  onClick={() => setShowImSection(prev => !prev)}
-                  className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-raised/50"
-                >
-                  <span className={`${SETTINGS_ITEM_TITLE_TEXT} font-medium text-foreground`}>
-                    {i18nService.t('agentTabIM')}
-                  </span>
-                  <span className="flex shrink-0 items-center gap-1.5 text-xs text-secondary">
-                    <span>{imConfig && imSummaryLabel}</span>
-                    {showImSection ? (
-                      <ChevronDownIcon className="h-4 w-4 text-secondary/70" />
-                    ) : (
-                      <ChevronRightIcon className="h-4 w-4 text-secondary/70" />
-                    )}
-                  </span>
-                </button>
-                {showImSection && (
-                  <div className="border-t border-border-subtle bg-surface-raised/20 px-4 py-3.5">
-                    <AgentImBindingList
-                      platforms={imPlatforms}
-                      boundKeys={boundKeys}
-                      agents={agents}
-                      agentId={agentId}
-                      onToggleBinding={handleToggleIMBinding}
-                      onBeforeOpenImSettings={onClose}
-                    />
-                  </div>
-                )}
-              </div>
+              {imPlatforms.length > 0 && (
+                <div>
+                  <button
+                    type="button"
+                    aria-expanded={showImSection}
+                    onClick={() => setShowImSection(prev => !prev)}
+                    className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-raised/50"
+                  >
+                    <span className={`${SETTINGS_ITEM_TITLE_TEXT} font-medium text-foreground`}>
+                      {i18nService.t('agentTabIM')}
+                    </span>
+                    <span className="flex shrink-0 items-center gap-1.5 text-xs text-secondary">
+                      <span>{imConfig && imSummaryLabel}</span>
+                      {showImSection ? (
+                        <ChevronDownIcon className="h-4 w-4 text-secondary/70" />
+                      ) : (
+                        <ChevronRightIcon className="h-4 w-4 text-secondary/70" />
+                      )}
+                    </span>
+                  </button>
+                  {showImSection && (
+                    <div className="border-t border-border-subtle bg-surface-raised/20 px-4 py-3.5">
+                      <AgentImBindingList
+                        platforms={imPlatforms}
+                        boundKeys={boundKeys}
+                        agents={agents}
+                        agentId={agentId}
+                        onToggleBinding={handleToggleIMBinding}
+                        onBeforeOpenImSettings={onClose}
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Multi-Agent Collaboration */}
               <div className="px-4 py-3">

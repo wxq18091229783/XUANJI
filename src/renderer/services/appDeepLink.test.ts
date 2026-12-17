@@ -6,6 +6,8 @@ import { describeAppDeepLinkTarget, isAppDeepLink, parseAppDeepLink } from './ap
 
 describe('app deep links', () => {
   test('parses settings tabs and main views', () => {
+    expect(parseAppDeepLink('xuanji://settings/im')).toEqual({ kind: 'settings', tab: SettingsTabId.Im });
+    expect(parseAppDeepLink('xuanji://view/skills')).toEqual({ kind: 'view', view: 'skills' });
     expect(parseAppDeepLink('lobsterai://settings/im')).toEqual({ kind: 'settings', tab: SettingsTabId.Im });
     expect(parseAppDeepLink('lobsterai://settings/email')).toEqual({ kind: 'settings', tab: SettingsTabId.Email });
     expect(parseAppDeepLink('lobsterai://settings/dataPrivacy')).toEqual({
@@ -66,6 +68,7 @@ describe('app deep links', () => {
   });
 
   test('recognises the scheme so unknown in-app links are never opened externally', () => {
+    expect(isAppDeepLink('xuanji://view/future')).toBe(true);
     expect(isAppDeepLink('lobsterai://view/future')).toBe(true);
     expect(isAppDeepLink('LobsterAI://settings/im')).toBe(true);
     expect(isAppDeepLink('https://example.com')).toBe(false);

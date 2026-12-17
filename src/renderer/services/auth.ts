@@ -11,6 +11,7 @@ import {
   AuthSubscriptionStatus,
 } from '@shared/auth/constants';
 import { EnterpriseAccountMode } from '@shared/enterpriseAccount/constants';
+import { OFFLINE_EDITION } from '@shared/featureFlags';
 import {
   type ModelThinkingConfig,
   parseLobsterAIRequestCapabilities,
@@ -269,7 +270,7 @@ export function mapPricingCatalogTextModelsToServerModels(
     const modelName = readString(model.modelName) || modelId;
     const provider = readString(model.providerLabel)
       || readString(model.provider)
-      || 'LobsterAI';
+      || 'XUANJI';
     const contextWindow = readPositiveNumber(model.contextWindow);
     const costMultiplier = model.limitedFreeActive ? 0 : readPositiveNumber(model.costMultiplier);
     const thinkingConfig = model.supportsThinking === true
@@ -521,6 +522,10 @@ class AuthService {
    * Initialize: try to restore login state from persisted token.
    */
   async init() {
+    if (OFFLINE_EDITION) {
+      store.dispatch(setLoggedOut());
+      return;
+    }
     // Clean up any existing listeners to prevent stacking on repeated init()
     this.destroy();
 
@@ -632,6 +637,7 @@ class AuthService {
    * Initiate login (opens system browser).
    */
   async login(): Promise<AuthLoginResult> {
+    if (OFFLINE_EDITION) return { success: false, reason: AuthLoginFailureReason.Cancelled };
     const replacesAttempt = browserLoginSession.getSnapshot() !== null || browserLoginSession.isCancelled();
     const attemptId = ++this.loginAttemptSequence;
     writeAuthRendererLog('info', `login attempt ${attemptId} started`);
@@ -1336,6 +1342,7 @@ class AuthService {
    * Recover account data after connectivity changes or an explicit retry.
    */
   recoverAccount(): Promise<void> {
+    if (OFFLINE_EDITION) return Promise.resolve();
     return this.recovery.request();
   }
 
@@ -1387,6 +1394,7 @@ class AuthService {
    * first-attempt/background-retry contract as loadServerModels.
    */
   private loadPublicPricingCatalogModels(): Promise<boolean> {
+    if (OFFLINE_EDITION) return Promise.resolve(false);
     const requestSnapshot = store.getState().auth;
     if (requestSnapshot.isLoggedIn || requestSnapshot.ownerAccountKey) {
       return Promise.resolve(false);

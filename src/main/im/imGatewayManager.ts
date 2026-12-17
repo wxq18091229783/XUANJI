@@ -157,6 +157,7 @@ function sleepAbortable(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 export interface IMGatewayManagerOptions {
+  availablePlatforms?: readonly string[];
   coworkRuntime?: CoworkRuntime;
   coworkStore?: CoworkStore;
   ensureCoworkReady?: () => Promise<void>;
@@ -176,6 +177,7 @@ export class IMGatewayManager extends EventEmitter {
   private activeWeixinQrSession: ActiveWeixinQrSession | null = null;
   private weixinQrAttemptSeq = 0;
   private readonly weixinQrPollIntervalMs: number;
+  private readonly availablePlatforms?: readonly string[];
   private imStore: IMStore;
   private coworkHandler: IMCoworkHandler | null = null;
   private ensureCoworkReady: (() => Promise<void>) | null = null;
@@ -202,6 +204,7 @@ export class IMGatewayManager extends EventEmitter {
     super();
 
     this.imStore = new IMStore(db);
+    this.availablePlatforms = options?.availablePlatforms;
     this.weixinQrPollIntervalMs = options?.weixinQrPollIntervalMs ?? WeixinQrLoginTimeout.PollIntervalMs;
 
     // Store Cowork dependencies if provided
@@ -245,6 +248,7 @@ export class IMGatewayManager extends EventEmitter {
    * Called when network is restored via IPC event
    */
   reconnectAllDisconnected(): void {
+    if (this.availablePlatforms?.length === 0) return;
     console.log('[IMGatewayManager] Reconnecting all disconnected gateways...');
 
     // DingTalk runs via OpenClaw; no direct reconnect needed
@@ -283,11 +287,12 @@ export class IMGatewayManager extends EventEmitter {
 
   // ==================== Configuration ====================
   canUseInstance = (platform: string, instanceId?: string): boolean =>
-    !this.coworkStore || canUseAutomationSource(this.coworkStore, imAutomationSourceId(platform, instanceId));
+    (this.availablePlatforms?.includes(platform) ?? true)
+    && (!this.coworkStore || canUseAutomationSource(this.coworkStore, imAutomationSourceId(platform, instanceId)));
 
   getConfig(): IMGatewayConfig {
     const current = this.imStore.getConfig();
-    return this.coworkStore?.remote ? visibleImConfig(current, this.canUseInstance) : current;
+    return this.availablePlatforms || this.coworkStore?.remote ? visibleImConfig(current, this.canUseInstance) : current;
   }
 
   saveInstanceConfig(platform: MultiPlatform, instanceId: string, patch: { instanceId?: unknown }, write: () => void): void {
@@ -309,6 +314,7 @@ export class IMGatewayManager extends EventEmitter {
     config: Partial<IMGatewayConfig>,
     options?: { syncGateway?: boolean; restartGatewayIfRunning?: boolean },
   ): void {
+    if (this.availablePlatforms?.length === 0) throw new Error('IM channel is unavailable');
     const previousConfig = this.imStore.getConfig();
     const store = this.coworkStore;
     if (store?.remote) {
@@ -793,6 +799,7 @@ export class IMGatewayManager extends EventEmitter {
 
   // ==================== Gateway Control ====================
   async startGateway(platform: Platform): Promise<void> {
+    if (this.availablePlatforms && !this.availablePlatforms.includes(platform)) throw new Error('IM channel is unavailable');
     // Ensure Cowork handler is ready
     this.updateCoworkHandler();
 
@@ -922,6 +929,7 @@ export class IMGatewayManager extends EventEmitter {
    * `getUpdates` conflicts, and rate-limit issues.
    */
   async startAllEnabled(): Promise<void> {
+    if (this.availablePlatforms?.length === 0) return;
     const config = this.getConfig();
 
     // Ensure Cowork handler is ready (called once instead of per-platform)

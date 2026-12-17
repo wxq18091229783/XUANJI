@@ -1,4 +1,4 @@
-import { EXPORT_FORMAT_TYPE } from '../constants/app';
+import { EXPORT_FORMAT_TYPE, isProviderExportFormat } from '../constants/app';
 import {
   type EncryptedProvidersFile,
   isTransferRecord,
@@ -71,7 +71,7 @@ const authenticatedHeader = (file: EncryptedProvidersFile): Uint8Array<ArrayBuff
 
 export const validateEncryptedProvidersFile = (value: Record<string, unknown>): EncryptedProvidersFile => {
   const metadata = value.encryption;
-  requireTransfer(value.type === EXPORT_FORMAT_TYPE
+  requireTransfer(isProviderExportFormat(value.type)
     && value.version === ProviderTransferVersion.Current
     && value.mode === ProviderTransferMode.Encrypted
     && typeof value.exportedAt === 'string' && Number.isFinite(Date.parse(value.exportedAt))

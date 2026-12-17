@@ -2,7 +2,7 @@ import Database from 'better-sqlite3';
 import fs from 'fs';
 import path from 'path';
 
-import { APP_NAME } from '../../appConstants';
+import { APP_ID, BACKUP_ROOT_DIRECTORY } from '../../appConstants';
 import { TrustedWriteContext, withTrustedMigrationWrite } from '../../migration/remoteWriteContext';
 import { REWRITABLE_USER_DATA_SUBDIRS } from './archiveWhitelist';
 
@@ -227,7 +227,7 @@ const rewritePlainAbsolutePath = (
     const relPosix = [canonicalSubdir, ...restSegments].join('/');
     if (options.existsInTarget) {
       if (!options.existsInTarget(relPosix)) continue;
-    } else if (parts[index - 1].toLowerCase() !== APP_NAME.toLowerCase()) {
+    } else if (![APP_ID, BACKUP_ROOT_DIRECTORY.toLowerCase()].includes(parts[index - 1].toLowerCase())) {
       continue;
     }
 

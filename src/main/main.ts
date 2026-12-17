@@ -180,7 +180,7 @@ import {
   EnterpriseQuotaMessageMetadataKey,
 } from '../shared/enterpriseAccount/constants';
 import { resolveEnterpriseQuotaError } from '../shared/enterpriseAccount/quotaError';
-import { ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC } from '../shared/featureFlags';
+import { ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC, OFFLINE_EDITION } from '../shared/featureFlags';
 import {
   HtmlShareAccessMode,
   type HtmlShareAccessMode as HtmlShareAccessModeValue,
@@ -193,7 +193,7 @@ import {
   type HtmlShareStatus as HtmlShareStatusValue,
 } from '../shared/htmlShare/constants';
 import { DEFAULT_IM_INSTANCE_ID } from '../shared/im/agentBinding';
-import { ImIpcChannel } from '../shared/im/constants';
+import { IM_BOT_APPLICATIONS, ImIpcChannel } from '../shared/im/constants';
 import { legacyWeixinAccountId } from '../shared/im/weixin';
 import { imageEditMessageMetadata } from '../shared/imageEditing/messageSnapshot';
 import { ImageEditingIpc, ImageEditOperation, type ImageEditRequest } from '../shared/imageEditing/types';
@@ -326,7 +326,7 @@ import { IMGatewayConfig, IMGatewayManager } from './im';
 import { DshImInboundHandler, type DshImInboundHandlerDeps, parseDshImInboundEvent } from './im/dshImInboundHandler';
 import { createFeishuHistoryToolProvider } from './im/feishuHistoryTool';
 import type { ImCommandExecutionContext } from './im/imCommandRouter';
-import { assertImConnectivityAccess, assertImInstanceAccess, canManageImPlatform, visibleImStatus } from './im/imConfigOwnership';
+import { assertImConnectivityAccess, canManageImPlatform, visibleImStatus } from './im/imConfigOwnership';
 import {
   buildImModelCatalogEntries,
   type ImCustomProviderInput,
@@ -344,17 +344,7 @@ import {
   buildBrowserWebAudioDecodeScript,
   transcribeImVoiceAttachment,
 } from './im/imVoiceTranscription';
-import type {
-  DingTalkInstanceConfig,
-  DiscordInstanceConfig,
-  EmailMultiInstanceConfig,
-  FeishuInstanceConfig,
-  NimInstanceConfig,
-  Platform,
-  QQInstanceConfig,
-  TelegramInstanceConfig,
-  WecomInstanceConfig,
-} from './im/types';
+import type { Platform } from './im/types';
 import { registerAccountMenuMoreHandlers } from './ipcHandlers/accountMenuMore';
 import { registerActivityIpcHandlers } from './ipcHandlers/activity';
 import { notifyAgentsChanged } from './ipcHandlers/agents';
@@ -675,6 +665,7 @@ import { modelContextWindowOwnerKey, registerModelContextWindowIpc, rememberedCo
 import { buildPresetContextWindows } from './libs/modelPresetContext';
 import { createModelPresetClient, registerModelPresetIpc } from './libs/modelPresets';
 import { bindNativeRunUsageOwner, claimNativeRunTurnUsage, configureNativeUsageSessionTitleResolver, getNativeRunMediaUsageContext, isNativeUsageSessionId, recordNativeRunMediaTask } from './libs/nativeRunTurnUsage';
+import { initializeOfflineEdition } from './libs/offlineEdition';
 import {
   migrateAgentModelRefs,
   parsePrimaryModelRef,
@@ -806,11 +797,7 @@ import { OwnershipAssociationService } from './ownershipAssociation';
 import { OwnershipBatchAssociationService } from './ownershipBatchAssociation';
 import { ownershipOperationGate } from './ownershipOperationGate';
 import { registerRendererPermissionHandler } from './permissions/rendererPermission';
-import {
-  assertImCommandSessionActor,
-  canUseAutomationSource,
-  imAutomationSourceId,
-} from './remote/automationOwnership';
+import { assertImCommandSessionActor } from './remote/automationOwnership';
 import { payloadHash, sameOwner } from './remote/canonical';
 import { captureDesktopInput, desktopInputCaptureEnabled } from './remote/desktopInputMetadata';
 import { RemoteIdentityError } from './remote/installationIdentity';
@@ -1985,7 +1972,7 @@ const resolveInlineAttachmentDir = (cwd?: string): string => {
       return path.join(resolved, COWORK_TEMP_DIR_NAME, COWORK_TEMP_ATTACHMENTS_DIR_NAME, 'manual');
     }
   }
-  return path.join(app.getPath('temp'), 'lobsterai', 'attachments');
+  return path.join(app.getPath('temp'), APP_ID, 'attachments');
 };
 
 const ensurePngFileName = (value: string): string => {
@@ -2002,7 +1989,7 @@ const buildLogExportFileName = (): string => {
   const now = new Date();
   const datePart = `${now.getFullYear()}${padTwoDigits(now.getMonth() + 1)}${padTwoDigits(now.getDate())}`;
   const timePart = `${padTwoDigits(now.getHours())}${padTwoDigits(now.getMinutes())}${padTwoDigits(now.getSeconds())}`;
-  return `lobsterai-logs-${datePart}-${timePart}.zip`;
+  return `${APP_ID}-logs-${datePart}-${timePart}.zip`;
 };
 
 const truncateIpcString = (value: string, maxChars: number): string => {
@@ -2198,7 +2185,7 @@ const developmentLaunchContext = resolveDevelopmentLaunchContext({
 
 const configureUserDataPath = (): void => {
   const appDataPath = app.getPath('appData');
-  const preferredUserDataPath = developmentLaunchContext.userDataDir || path.join(appDataPath, APP_ID);
+  const preferredUserDataPath = developmentLaunchContext.userDataDir || path.join(appDataPath, OFFLINE_EDITION ? `${APP_ID}-offline` : APP_ID);
   const currentUserDataPath = app.getPath('userData');
 
   if (currentUserDataPath !== preferredUserDataPath) {
@@ -3239,12 +3226,14 @@ const resolveCoworkAgentEngine = (): CoworkAgentEngine => {
 
 const remoteAccountTransition = new RemoteAccountTransition();
 function readConfiguredDshImInstances() {
-  const imConfig = getIMGatewayManager().getConfig() as unknown as Record<string, unknown>;
+  if (IM_BOT_APPLICATIONS.length === 0) return [];
+  const manager = getIMGatewayManager();
+  const imConfig = manager.getConfig() as unknown as Record<string, unknown>;
   return buildDshImChannelInstances({
     imConfig,
     userDataDir: app.getPath('userData'),
     getDefaultCwd: agentId => resolveAgentDefaultWorkingDirectory(agentId) || os.homedir(),
-  }).filter(instance => canUseAutomationSource(getCoworkStore(), imAutomationSourceId(instance.platform, instance.instanceId)));
+  }).filter(instance => manager.canUseInstance(instance.platform, instance.instanceId));
 }
 
 let remoteCredentialsAllowed = true;
@@ -4136,6 +4125,7 @@ const getIMGatewayManager = () => {
     const store = getCoworkStore();
 
     imGatewayManager = new IMGatewayManager(sqliteStore.getDatabase(), {
+      availablePlatforms: IM_BOT_APPLICATIONS,
       coworkRuntime: runtime,
       coworkStore: store,
       ensureCoworkReady: async () => {
@@ -5299,12 +5289,12 @@ const gotTheLock = app.requestSingleInstanceLock();
 
 if (!gotTheLock) {
   if (isDev) {
-    console.warn('[Main] Development startup skipped: another LobsterAI instance is already running. Quit that instance and restart electron:dev to load the current source.');
+    console.warn('[Main] Development startup skipped: another XUANJI instance is already running. Quit that instance and restart electron:dev to load the current source.');
   }
   app.quit();
 } else {
-  // Register custom protocol for OAuth callback
-  if (!app.isPackaged) {
+  // Leave the online installation's OAuth handler untouched.
+  if (!OFFLINE_EDITION && !app.isPackaged) {
     // The OS does not inherit our shell environment. Replay the profile before
     // acquiring the single-instance lock, and the renderer URL for cold launches.
     app.setAsDefaultProtocolClient(APP_ID, process.execPath, buildDevelopmentProtocolArgs({
@@ -5313,7 +5303,7 @@ if (!gotTheLock) {
       isDev,
       serverUrl: DEV_SERVER_URL,
     }));
-  } else {
+  } else if (!OFFLINE_EDITION) {
     app.setAsDefaultProtocolClient(APP_ID);
   }
 
@@ -9096,6 +9086,7 @@ if (!gotTheLock) {
   };
 
   ipcMain.handle(AuthIpcChannel.Login, async (_event, { loginUrl }: { loginUrl?: string } = {}) => {
+    if (OFFLINE_EDITION) return { success: false, reason: AuthLoginFailureReason.Cancelled };
     const generation = authLoginAttempt.begin();
     authCallbackRouter.clearPending();
     await Promise.all([stopAuthLocalCallback(), authLoginAttempt.waitForExchange()]);
@@ -9187,6 +9178,7 @@ if (!gotTheLock) {
   };
 
   ipcMain.handle(AuthIpcChannel.Exchange, (_event, { code }: { code: string }) => authLoginAttempt.runExchange(async (loginAttempt) => {
+    if (OFFLINE_EDITION) return { success: false, reason: AuthLoginFailureReason.Cancelled };
     const startingTokens = getAuthTokens();
     const startingScopePending = getStore().get<boolean>(remoteScopePendingKey) === true;
     const startingUser = getAuthUser();
@@ -9628,6 +9620,7 @@ if (!gotTheLock) {
   });
 
   ipcMain.handle(AuthIpcChannel.GetActiveClientBanner, async () => {
+    if (OFFLINE_EDITION) return { success: false };
     try {
       const serverBaseUrl = getServerApiBaseUrl();
       const url = appendKeyfromQuery(appendClientBannerVersion(
@@ -9645,6 +9638,7 @@ if (!gotTheLock) {
   });
 
   ipcMain.handle(AuthIpcChannel.GetActiveClientBanners, async () => {
+    if (OFFLINE_EDITION) return { success: false };
     try {
       const serverBaseUrl = getServerApiBaseUrl();
       const url = appendKeyfromQuery(appendClientBannerVersion(
@@ -9662,6 +9656,7 @@ if (!gotTheLock) {
   });
 
   ipcMain.handle(AuthIpcChannel.GetClientBannerSnapshot, async (_event, placementArg?: unknown) => {
+    if (OFFLINE_EDITION) return { success: false };
     const serverBaseUrl = getServerApiBaseUrl();
     const placement = encodeURIComponent(normalizeClientBannerPlacement(placementArg));
     const bannerFetchDeps = {
@@ -11002,7 +10997,7 @@ if (!gotTheLock) {
       return { success: true, state };
     } catch (error) {
       console.error('[AgentBrowserHost] In-app browser action failed:', error);
-      const message = !current() ? t('authAccountChanged') : error instanceof Error ? error.message : 'LobsterAI in-app browser action failed.';
+      const message = !current() ? t('authAccountChanged') : error instanceof Error ? error.message : 'XUANJI in-app browser action failed.';
       return {
         success: false,
         state: {
@@ -11103,7 +11098,7 @@ if (!gotTheLock) {
           const host = getAgentBrowserHost();
           const currentState = host.getState();
           const currentTab = currentState.tabs.find(tab => tab.pageId === currentState.selectedPageId);
-          if (!currentTab) throw new Error('No LobsterAI browser page is open.');
+          if (!currentTab) throw new Error('No XUANJI browser page is open.');
           const nextFactor = action === AgentBrowserHostMenuAction.ZoomOut
             ? currentTab.zoomFactor - AgentBrowserZoom.Step
             : action === AgentBrowserHostMenuAction.ZoomIn
@@ -13666,7 +13661,7 @@ if (!gotTheLock) {
   });
   const scheduledTaskHandlerDeps = {
     canViewSession: canViewCoworkSession,
-    canUseImInstance: (platform: string, instanceId?: string) => canUseAutomationSource(getCoworkStore(), imAutomationSourceId(platform, instanceId)),
+    canUseImInstance: (platform: string, instanceId?: string) => getIMGatewayManager().canUseInstance(platform, instanceId),
     getCronJobService,
     getIMGatewayManager: () => ({
       getIMStore: () => ({
@@ -13714,15 +13709,6 @@ if (!gotTheLock) {
   registerPermissionIpcHandlers({ ipcMain, isDev });
 
   // ==================== IM Gateway IPC Handlers ====================
-
-  const prepareImSourceBinding = () => {
-    const epoch = getRemoteAccountEpoch();
-    const bind = getCoworkStore().remote.prepareSourceBinding(getCurrentRemoteOwner());
-    return (sourceId: string): void => {
-      if (getRemoteAccountEpoch() !== epoch) throw new Error('IM account changed');
-      bind(sourceId);
-    };
-  };
 
   const assertImPlatformAccess = (platform: string) => {
     const manager = getIMGatewayManager();
@@ -13978,138 +13964,6 @@ if (!gotTheLock) {
     },
   );
 
-  // Weixin QR login
-  ipcMain.handle(ImIpcChannel.WeixinQrLoginStart, async () => {
-    try {
-      const result = await getIMGatewayManager().weixinQrLoginStart();
-      return { success: true, ...result };
-    } catch (error) {
-      return {
-        success: false,
-        message: error instanceof Error ? error.message : 'Failed to start Weixin QR login',
-      };
-    }
-  });
-
-  ipcMain.handle(ImIpcChannel.WeixinQrLoginWait, async (_event, sessionKey?: string) => {
-    try {
-      const previousFingerprint = getCurrentImOpenClawConfigFingerprint();
-      const result = await getIMGatewayManager().weixinQrLoginWait(sessionKey);
-      const nextFingerprint = getCurrentImOpenClawConfigFingerprint();
-      recordImOpenClawConfigMutation(previousFingerprint, nextFingerprint, {
-        syncGateway: false,
-        restartGatewayIfRunning: false,
-        markRestartOnSave: result.connected === true || result.alreadyConnected === true,
-      });
-      return { success: true, ...result };
-    } catch (error) {
-      return {
-        success: false,
-        connected: false,
-        message: error instanceof Error ? error.message : 'Weixin QR login failed',
-      };
-    }
-  });
-
-  // Poll tokens return bot credentials, so their owner must still be the account that opened the QR code.
-  const popoLoginAttempts = new Map<string, { epoch: string; expiresAt: number }>();
-  ipcMain.handle(ImIpcChannel.PopoQrLoginStart, async () => {
-    try {
-      const epoch = getRemoteAccountEpoch();
-      const now = Date.now();
-      for (const [token, attempt] of popoLoginAttempts) {
-        if (attempt.epoch !== epoch || attempt.expiresAt <= now) popoLoginAttempts.delete(token);
-      }
-      const result = getIMGatewayManager().popoQrLoginStart();
-      popoLoginAttempts.set(result.taskToken, { epoch, expiresAt: now + result.timeoutMs });
-      return { success: true, ...result };
-    } catch (error) {
-      return {
-        success: false,
-        message: error instanceof Error ? error.message : 'Failed to start POPO QR login',
-      };
-    }
-  });
-
-  ipcMain.handle(ImIpcChannel.PopoQrLoginPoll, async (_event, taskToken: string) => {
-    try {
-      const attempt = popoLoginAttempts.get(taskToken);
-      if (!attempt || attempt.epoch !== getRemoteAccountEpoch() || attempt.expiresAt <= Date.now()) throw new Error('IM login expired');
-      const result = await getIMGatewayManager().popoQrLoginPoll(taskToken);
-      if (attempt.epoch !== getRemoteAccountEpoch()) throw new Error('IM account changed');
-      if (result.success) popoLoginAttempts.delete(taskToken);
-      return result;
-    } catch (error) {
-      return {
-        success: false,
-        message: error instanceof Error ? error.message : 'POPO QR login poll failed',
-      };
-    }
-  });
-
-  ipcMain.handle(ImIpcChannel.PopoInstanceAdd, async (_event, name: string) => {
-    const bindRemoteSource = prepareImSourceBinding();
-    try {
-      const instanceId = crypto.randomUUID();
-      const { DEFAULT_POPO_CONFIG: defaults } = await import('./im/types');
-      const instance = {
-        ...defaults,
-        instanceId,
-        instanceName: name || 'POPO Bot',
-      };
-      getStore().getDatabase().transaction(() => {
-        getIMGatewayManager().getIMStore().setPopoInstanceConfig(instanceId, instance);
-        bindRemoteSource(`im:popo:${instanceId}`);
-      })();
-      return { success: true, instance };
-    } catch (error) {
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Failed to add POPO instance',
-      };
-    }
-  });
-
-  ipcMain.handle(ImIpcChannel.PopoInstanceDelete, async (_event, instanceId: string, options?: IMConfigSetOptions) => {
-    try {
-      assertImInstanceAccess(getIMGatewayManager().canUseInstance, 'popo', instanceId);
-      mutateImOpenClawConfig(
-        () => getIMGatewayManager().getIMStore().deletePopoInstance(instanceId),
-        {
-          syncGateway: options?.syncGateway,
-          restartGatewayIfRunning: options?.restartGatewayIfRunning,
-          markRestartOnSave: options?.markRestartOnSave,
-        },
-      );
-      return { success: true };
-    } catch (error) {
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Failed to delete POPO instance',
-      };
-    }
-  });
-
-  ipcMain.handle(ImIpcChannel.PopoInstanceConfigSet, async (_event, instanceId: string, config: Record<string, unknown>, options?: IMConfigSetOptions) => {
-    try {
-      const manager = getIMGatewayManager();
-      mutateImOpenClawConfig(
-        () => manager.saveInstanceConfig('popo', instanceId, config, () => manager.getIMStore().setPopoInstanceConfig(instanceId, config)),
-        {
-          syncGateway: options?.syncGateway,
-          restartGatewayIfRunning: options?.restartGatewayIfRunning,
-          markRestartOnSave: options?.markRestartOnSave,
-        },
-      );
-      return { success: true };
-    } catch (error) {
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Failed to set POPO instance config',
-      };
-    }
-  });
-
   ipcMain.handle(ImIpcChannel.StatusGet, async () => {
     try {
       const status = await getIMGatewayManager().getStatusWithOpenClawRuntime();
@@ -14141,74 +13995,6 @@ if (!gotTheLock) {
       return {
         success: false,
         error: error instanceof Error ? error.message : 'Failed to get OpenClaw config schema',
-      };
-    }
-  });
-
-  // Email: Test connection
-  ipcMain.handle(ImIpcChannel.EmailTestConnection, async (event, { instanceId }: { instanceId: string }) => {
-    try {
-      const imManager = getIMGatewayManager();
-      assertImInstanceAccess(imManager.canUseInstance, 'email', instanceId);
-      const emailConfig = imManager.getConfig().email;
-      const instance = emailConfig.instances.find(i => i.instanceId === instanceId);
-
-      if (!instance) {
-        throw new Error('Instance not found');
-      }
-
-      if (instance.transport === 'imap') {
-        // Test IMAP connection using node-imap
-
-        let Imap: new (config: Record<string, unknown>) => any;
-        try {
-          Imap = require('imap');
-        } catch {
-          throw new Error('IMAP module not installed. Please install the imap package.');
-        }
-        const deriveImapHost = (email: string) => {
-          const domain = email.split('@')[1];
-          return `imap.${domain}`;
-        };
-
-        const connection = new Imap({
-          user: instance.email,
-          password: instance.password,
-          host: instance.imapHost || deriveImapHost(instance.email),
-          port: instance.imapPort || 993,
-          tls: true,
-        });
-
-        await new Promise<void>((resolve, reject) => {
-          connection.once('ready', () => {
-            connection.end();
-            resolve();
-          });
-          connection.once('error', reject);
-          connection.connect();
-        });
-      } else if (instance.transport === 'ws') {
-        // Test WebSocket connection by fetching token
-        let fetchIMToken: (
-          apiKey: string,
-          email: string,
-          logger: typeof console,
-        ) => Promise<unknown>;
-        try {
-          ({ fetchIMToken } = require('@clawemail/node-sdk'));
-        } catch {
-          throw new Error(
-            'Email SDK not installed. Please install the @clawemail/node-sdk package.',
-          );
-        }
-        await fetchIMToken(instance.apiKey!, instance.email, console);
-      }
-
-      return { success: true };
-    } catch (error) {
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : String(error),
       };
     }
   });
@@ -14268,579 +14054,6 @@ if (!gotTheLock) {
       };
     }
   });
-
-  // DingTalk Multi-Instance handlers
-  ipcMain.handle(ImIpcChannel.DingTalkInstanceAdd, async (_event, name: string) => {
-    const bindRemoteSource = prepareImSourceBinding();
-    try {
-      const instanceId = crypto.randomUUID();
-      const { DEFAULT_DINGTALK_OPENCLAW_CONFIG: defaults } = await import('./im/types');
-      const instance = {
-        ...defaults,
-        instanceId,
-        instanceName: name || 'DingTalk Bot',
-      };
-      getStore().getDatabase().transaction(() => {
-        getIMGatewayManager().getIMStore().setDingTalkInstanceConfig(instanceId, instance);
-        bindRemoteSource(`im:dingtalk:${instanceId}`);
-      })();
-      return { success: true, instance };
-    } catch (error) {
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Failed to add DingTalk instance',
-      };
-    }
-  });
-
-  ipcMain.handle(ImIpcChannel.DingTalkInstanceDelete, async (_event, instanceId: string, options?: IMConfigSetOptions) => {
-    try {
-      assertImInstanceAccess(getIMGatewayManager().canUseInstance, 'dingtalk', instanceId);
-      mutateImOpenClawConfig(
-        () => getIMGatewayManager().getIMStore().deleteDingTalkInstance(instanceId),
-        {
-          syncGateway: options?.syncGateway,
-          restartGatewayIfRunning: options?.restartGatewayIfRunning,
-          markRestartOnSave: options?.markRestartOnSave,
-        },
-      );
-      return { success: true };
-    } catch (error) {
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Failed to delete DingTalk instance',
-      };
-    }
-  });
-
-  ipcMain.handle(ImIpcChannel.DingTalkInstanceConfigSet, async (_event, instanceId: string, config: Partial<DingTalkInstanceConfig>, options?: IMConfigSetOptions) => {
-    try {
-      const manager = getIMGatewayManager();
-      mutateImOpenClawConfig(
-        () => manager.saveInstanceConfig('dingtalk', instanceId, config, () => manager.getIMStore().setDingTalkInstanceConfig(instanceId, config)),
-        {
-          syncGateway: options?.syncGateway,
-          restartGatewayIfRunning: options?.restartGatewayIfRunning,
-          markRestartOnSave: options?.markRestartOnSave,
-        },
-      );
-      return { success: true };
-    } catch (error) {
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Failed to set DingTalk instance config',
-      };
-    }
-  });
-
-  // NIM Multi-Instance handlers
-  ipcMain.handle(ImIpcChannel.NimInstanceAdd, async (_event, name: string) => {
-    const bindRemoteSource = prepareImSourceBinding();
-    try {
-      const instanceId = crypto.randomUUID();
-      const { DEFAULT_NIM_OPENCLAW_CONFIG: defaults } = await import('./im/types');
-      const instance = {
-        ...defaults,
-        instanceId,
-        instanceName: name || 'NIM Bot',
-      };
-      getStore().getDatabase().transaction(() => {
-        getIMGatewayManager().getIMStore().setNimInstanceConfig(instanceId, instance);
-        bindRemoteSource(`im:nim:${instanceId}`);
-      })();
-      return { success: true, instance };
-    } catch (error) {
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Failed to add NIM instance',
-      };
-    }
-  });
-
-  ipcMain.handle(ImIpcChannel.NimInstanceDelete, async (_event, instanceId: string, options?: IMConfigSetOptions) => {
-    try {
-      assertImInstanceAccess(getIMGatewayManager().canUseInstance, 'nim', instanceId);
-      mutateImOpenClawConfig(
-        () => getIMGatewayManager().getIMStore().deleteNimInstance(instanceId),
-        {
-          syncGateway: options?.syncGateway,
-          restartGatewayIfRunning: options?.restartGatewayIfRunning,
-          markRestartOnSave: options?.markRestartOnSave,
-        },
-      );
-      return { success: true };
-    } catch (error) {
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Failed to delete NIM instance',
-      };
-    }
-  });
-
-  ipcMain.handle(ImIpcChannel.NimInstanceConfigSet, async (_event, instanceId: string, config: Partial<NimInstanceConfig>, options?: IMConfigSetOptions) => {
-    try {
-      const manager = getIMGatewayManager();
-      mutateImOpenClawConfig(
-        () => manager.saveInstanceConfig('nim', instanceId, config, () => manager.getIMStore().setNimInstanceConfig(instanceId, config)),
-        {
-          syncGateway: options?.syncGateway,
-          restartGatewayIfRunning: options?.restartGatewayIfRunning,
-          markRestartOnSave: options?.markRestartOnSave,
-        },
-      );
-      return { success: true };
-    } catch (error) {
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Failed to set NIM instance config',
-      };
-    }
-  });
-
-  // QQ Multi-Instance handlers
-  ipcMain.handle(ImIpcChannel.QQInstanceAdd, async (_event, name: string) => {
-    const bindRemoteSource = prepareImSourceBinding();
-    try {
-      const instanceId = crypto.randomUUID();
-      const { DEFAULT_QQ_CONFIG: defaults } = await import('./im/types');
-      const instance = {
-        ...defaults,
-        instanceId,
-        instanceName: name || 'QQ Bot',
-      };
-      getStore().getDatabase().transaction(() => {
-        getIMGatewayManager().getIMStore().setQQInstanceConfig(instanceId, instance);
-        bindRemoteSource(`im:qq:${instanceId}`);
-      })();
-      return { success: true, instance };
-    } catch (error) {
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Failed to add QQ instance',
-      };
-    }
-  });
-
-  ipcMain.handle(ImIpcChannel.QQInstanceDelete, async (_event, instanceId: string, options?: IMConfigSetOptions) => {
-    try {
-      assertImInstanceAccess(getIMGatewayManager().canUseInstance, 'qq', instanceId);
-      mutateImOpenClawConfig(
-        () => getIMGatewayManager().getIMStore().deleteQQInstance(instanceId),
-        {
-          syncGateway: options?.syncGateway,
-          restartGatewayIfRunning: options?.restartGatewayIfRunning,
-          markRestartOnSave: options?.markRestartOnSave,
-        },
-      );
-      return { success: true };
-    } catch (error) {
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Failed to delete QQ instance',
-      };
-    }
-  });
-
-  ipcMain.handle(ImIpcChannel.QQInstanceConfigSet, async (_event, instanceId: string, config: Partial<QQInstanceConfig>, options?: IMConfigSetOptions) => {
-    try {
-      const manager = getIMGatewayManager();
-      mutateImOpenClawConfig(
-        () => manager.saveInstanceConfig('qq', instanceId, config, () => manager.getIMStore().setQQInstanceConfig(instanceId, config)),
-        {
-          syncGateway: options?.syncGateway,
-          restartGatewayIfRunning: options?.restartGatewayIfRunning,
-          markRestartOnSave: options?.markRestartOnSave,
-        },
-      );
-      return { success: true };
-    } catch (error) {
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Failed to set QQ instance config',
-      };
-    }
-  });
-
-  // Feishu Multi-Instance handlers
-  ipcMain.handle(ImIpcChannel.FeishuInstanceAdd, async (_event, name: string) => {
-    const bindRemoteSource = prepareImSourceBinding();
-    try {
-      const instanceId = crypto.randomUUID();
-      const { DEFAULT_FEISHU_OPENCLAW_CONFIG: defaults } = await import('./im/types');
-      const instance = {
-        ...defaults,
-        instanceId,
-        instanceName: name || 'Feishu Bot',
-      };
-      getStore().getDatabase().transaction(() => {
-        getIMGatewayManager().getIMStore().setFeishuInstanceConfig(instanceId, instance);
-        bindRemoteSource(`im:feishu:${instanceId}`);
-      })();
-      return { success: true, instance };
-    } catch (error) {
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Failed to add Feishu instance',
-      };
-    }
-  });
-
-  ipcMain.handle(ImIpcChannel.FeishuInstanceDelete, async (_event, instanceId: string, options?: IMConfigSetOptions) => {
-    try {
-      assertImInstanceAccess(getIMGatewayManager().canUseInstance, 'feishu', instanceId);
-      mutateImOpenClawConfig(
-        () => getIMGatewayManager().getIMStore().deleteFeishuInstance(instanceId),
-        {
-          syncGateway: options?.syncGateway,
-          restartGatewayIfRunning: options?.restartGatewayIfRunning,
-          markRestartOnSave: options?.markRestartOnSave,
-        },
-      );
-      return { success: true };
-    } catch (error) {
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Failed to delete Feishu instance',
-      };
-    }
-  });
-
-  ipcMain.handle(ImIpcChannel.FeishuInstanceConfigSet, async (_event, instanceId: string, config: Partial<FeishuInstanceConfig>, options?: IMConfigSetOptions) => {
-    try {
-      const manager = getIMGatewayManager();
-      mutateImOpenClawConfig(
-        () => manager.saveInstanceConfig('feishu', instanceId, config, () => manager.getIMStore().setFeishuInstanceConfig(instanceId, config)),
-        {
-          syncGateway: options?.syncGateway,
-          restartGatewayIfRunning: options?.restartGatewayIfRunning,
-          markRestartOnSave: options?.markRestartOnSave,
-        },
-      );
-      return { success: true };
-    } catch (error) {
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Failed to set Feishu instance config',
-      };
-    }
-  });
-
-  // Email Multi-Instance handlers
-  ipcMain.handle(ImIpcChannel.EmailInstanceAdd, async (_event, name: string) => {
-    const bindRemoteSource = prepareImSourceBinding();
-    try {
-      const instanceId = crypto.randomUUID();
-      const { DEFAULT_EMAIL_INSTANCE_CONFIG: defaults } = await import('./im/types');
-      const instance = {
-        ...defaults,
-        instanceId,
-        instanceName: name || 'Email',
-        email: '',
-        agentId: 'main',
-      };
-      getStore().getDatabase().transaction(() => {
-        getIMGatewayManager().getIMStore().setEmailInstanceConfig(instanceId, instance);
-        bindRemoteSource(`im:email:${instanceId}`);
-      })();
-      return { success: true, instance };
-    } catch (error) {
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Failed to add email instance',
-      };
-    }
-  });
-
-  // WeCom Multi-Instance handlers
-  ipcMain.handle(ImIpcChannel.WecomInstanceAdd, async (_event, name: string) => {
-    const bindRemoteSource = prepareImSourceBinding();
-    try {
-      const instanceId = crypto.randomUUID();
-      const { DEFAULT_WECOM_CONFIG: defaults } = await import('./im/types');
-      const instance = {
-        ...defaults,
-        instanceId,
-        instanceName: name || 'WeCom Bot',
-      };
-      getStore().getDatabase().transaction(() => {
-        getIMGatewayManager().getIMStore().setWecomInstanceConfig(instanceId, instance);
-        bindRemoteSource(`im:wecom:${instanceId}`);
-      })();
-      return { success: true, instance };
-    } catch (error) {
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Failed to add WeCom instance',
-      };
-    }
-  });
-
-  ipcMain.handle(ImIpcChannel.EmailInstanceDelete, async (_event, instanceId: string, options?: IMConfigSetOptions) => {
-    try {
-      assertImInstanceAccess(getIMGatewayManager().canUseInstance, 'email', instanceId);
-      mutateImOpenClawConfig(
-        () => getIMGatewayManager().getIMStore().deleteEmailInstance(instanceId),
-        {
-          syncGateway: options?.syncGateway,
-          restartGatewayIfRunning: options?.restartGatewayIfRunning,
-          markRestartOnSave: options?.markRestartOnSave,
-        },
-      );
-      return { success: true };
-    } catch (error) {
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Failed to delete email instance',
-      };
-    }
-  });
-
-  ipcMain.handle(ImIpcChannel.WecomInstanceDelete, async (_event, instanceId: string, options?: IMConfigSetOptions) => {
-    try {
-      assertImInstanceAccess(getIMGatewayManager().canUseInstance, 'wecom', instanceId);
-      mutateImOpenClawConfig(
-        () => getIMGatewayManager().getIMStore().deleteWecomInstance(instanceId),
-        {
-          syncGateway: options?.syncGateway,
-          restartGatewayIfRunning: options?.restartGatewayIfRunning,
-          markRestartOnSave: options?.markRestartOnSave,
-        },
-      );
-      return { success: true };
-    } catch (error) {
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Failed to delete WeCom instance',
-      };
-    }
-  });
-
-  ipcMain.handle(ImIpcChannel.EmailInstanceConfigSet, async (_event, instanceId: string, config: Partial<EmailMultiInstanceConfig['instances'][number]>, options?: IMConfigSetOptions) => {
-    try {
-      const manager = getIMGatewayManager();
-      mutateImOpenClawConfig(
-        () => manager.saveInstanceConfig('email', instanceId, config, () => manager.getIMStore().setEmailInstanceConfig(instanceId, config)),
-        {
-          syncGateway: options?.syncGateway,
-          restartGatewayIfRunning: options?.restartGatewayIfRunning,
-          markRestartOnSave: options?.markRestartOnSave,
-        },
-      );
-      return { success: true };
-    } catch (error) {
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Failed to set email instance config',
-      };
-    }
-  });
-
-  ipcMain.handle(ImIpcChannel.WecomInstanceConfigSet, async (_event, instanceId: string, config: Partial<WecomInstanceConfig>, options?: IMConfigSetOptions) => {
-    try {
-      const manager = getIMGatewayManager();
-      mutateImOpenClawConfig(
-        () => manager.saveInstanceConfig('wecom', instanceId, config, () => manager.getIMStore().setWecomInstanceConfig(instanceId, config)),
-        {
-          syncGateway: options?.syncGateway,
-          restartGatewayIfRunning: options?.restartGatewayIfRunning,
-          markRestartOnSave: options?.markRestartOnSave,
-        },
-      );
-      return { success: true };
-    } catch (error) {
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Failed to set WeCom instance config',
-      };
-    }
-  });
-
-  // Telegram Multi-Instance handlers
-  ipcMain.handle(ImIpcChannel.TelegramInstanceAdd, async (_event, name: string) => {
-    const bindRemoteSource = prepareImSourceBinding();
-    try {
-      const instanceId = crypto.randomUUID();
-      const { DEFAULT_TELEGRAM_OPENCLAW_CONFIG: defaults } = await import('./im/types');
-      const instance = {
-        ...defaults,
-        instanceId,
-        instanceName: name || 'Telegram Bot',
-      };
-      getStore().getDatabase().transaction(() => {
-        getIMGatewayManager().getIMStore().setTelegramInstanceConfig(instanceId, instance);
-        bindRemoteSource(`im:telegram:${instanceId}`);
-      })();
-      return { success: true, instance };
-    } catch (error) {
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Failed to add Telegram instance',
-      };
-    }
-  });
-
-  ipcMain.handle(ImIpcChannel.TelegramInstanceDelete, async (_event, instanceId: string, options?: IMConfigSetOptions) => {
-    try {
-      assertImInstanceAccess(getIMGatewayManager().canUseInstance, 'telegram', instanceId);
-      mutateImOpenClawConfig(
-        () => getIMGatewayManager().getIMStore().deleteTelegramInstance(instanceId),
-        {
-          syncGateway: options?.syncGateway,
-          restartGatewayIfRunning: options?.restartGatewayIfRunning,
-          markRestartOnSave: options?.markRestartOnSave,
-        },
-      );
-      return { success: true };
-    } catch (error) {
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Failed to delete Telegram instance',
-      };
-    }
-  });
-
-  ipcMain.handle(ImIpcChannel.TelegramInstanceConfigSet, async (_event, instanceId: string, config: Partial<TelegramInstanceConfig>, options?: IMConfigSetOptions) => {
-    try {
-      const manager = getIMGatewayManager();
-      mutateImOpenClawConfig(
-        () => manager.saveInstanceConfig('telegram', instanceId, config, () => manager.getIMStore().setTelegramInstanceConfig(instanceId, config)),
-        {
-          syncGateway: options?.syncGateway,
-          restartGatewayIfRunning: options?.restartGatewayIfRunning,
-          markRestartOnSave: options?.markRestartOnSave,
-        },
-      );
-      return { success: true };
-    } catch (error) {
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Failed to set Telegram instance config',
-      };
-    }
-  });
-
-  // Discord Multi-Instance handlers
-  ipcMain.handle(ImIpcChannel.DiscordInstanceAdd, async (_event, name: string) => {
-    const bindRemoteSource = prepareImSourceBinding();
-    try {
-      const instanceId = crypto.randomUUID();
-      const { DEFAULT_DISCORD_OPENCLAW_CONFIG: defaults } = await import('./im/types');
-      const instance = {
-        ...defaults,
-        instanceId,
-        instanceName: name || 'Discord Bot',
-      };
-      getStore().getDatabase().transaction(() => {
-        getIMGatewayManager().getIMStore().setDiscordInstanceConfig(instanceId, instance);
-        bindRemoteSource(`im:discord:${instanceId}`);
-      })();
-      return { success: true, instance };
-    } catch (error) {
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Failed to add Discord instance',
-      };
-    }
-  });
-
-  ipcMain.handle(ImIpcChannel.DiscordInstanceDelete, async (_event, instanceId: string, options?: IMConfigSetOptions) => {
-    try {
-      assertImInstanceAccess(getIMGatewayManager().canUseInstance, 'discord', instanceId);
-      mutateImOpenClawConfig(
-        () => getIMGatewayManager().getIMStore().deleteDiscordInstance(instanceId),
-        {
-          syncGateway: options?.syncGateway,
-          restartGatewayIfRunning: options?.restartGatewayIfRunning,
-          markRestartOnSave: options?.markRestartOnSave,
-        },
-      );
-      return { success: true };
-    } catch (error) {
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Failed to delete Discord instance',
-      };
-    }
-  });
-
-  ipcMain.handle(ImIpcChannel.DiscordInstanceConfigSet, async (_event, instanceId: string, config: Partial<DiscordInstanceConfig>, options?: IMConfigSetOptions) => {
-    try {
-      const manager = getIMGatewayManager();
-      mutateImOpenClawConfig(
-        () => manager.saveInstanceConfig('discord', instanceId, config, () => manager.getIMStore().setDiscordInstanceConfig(instanceId, config)),
-        {
-          syncGateway: options?.syncGateway,
-          restartGatewayIfRunning: options?.restartGatewayIfRunning,
-          markRestartOnSave: options?.markRestartOnSave,
-        },
-      );
-      return { success: true };
-    } catch (error) {
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Failed to set Discord instance config',
-      };
-    }
-  });
-
-  // Feishu bot install helpers
-  ipcMain.handle('feishu:install:qrcode', async (_event, { isLark }: { isLark: boolean }) => {
-    try {
-      return await getIMGatewayManager().startFeishuInstallQrcode(isLark);
-    } catch (error) {
-      throw new Error(error instanceof Error ? error.message : '获取二维码失败');
-    }
-  });
-
-  ipcMain.handle('feishu:install:poll', async (_event, { deviceCode }: { deviceCode: string }) => {
-    try {
-      return await getIMGatewayManager().pollFeishuInstall(deviceCode);
-    } catch (error) {
-      return { done: false, error: error instanceof Error ? error.message : '轮询失败' };
-    }
-  });
-
-  ipcMain.handle(
-    'feishu:install:verify',
-    async (_event, { appId, appSecret }: { appId: string; appSecret: string }) => {
-      try {
-        return await getIMGatewayManager().verifyFeishuCredentials(appId, appSecret);
-      } catch (error) {
-        return { success: false, error: error instanceof Error ? error.message : '验证失败' };
-      }
-    },
-  );
-
-  // DingTalk bot install helpers
-  ipcMain.handle('dingtalk:install:qrcode', async () => {
-    try {
-      return await getIMGatewayManager().startDingTalkInstallQrcode();
-    } catch (error) {
-      throw new Error(error instanceof Error ? error.message : '获取二维码失败');
-    }
-  });
-
-  ipcMain.handle(
-    'dingtalk:install:poll',
-    async (_event, { deviceCode }: { deviceCode: string }) => {
-      try {
-        return await getIMGatewayManager().pollDingTalkInstall(deviceCode);
-      } catch (error) {
-        return { done: false, error: error instanceof Error ? error.message : '轮询失败' };
-      }
-    },
-  );
-
-  ipcMain.handle(
-    'dingtalk:install:verify',
-    async (_event, { clientId, clientSecret }: { clientId: string; clientSecret: string }) => {
-      try {
-        return await getIMGatewayManager().verifyDingTalkCredentials(clientId, clientSecret);
-      } catch (error) {
-        return { success: false, error: error instanceof Error ? error.message : '验证失败' };
-      }
-    },
-  );
 
   // GitHub Copilot device code authentication handlers
   ipcMain.handle('github-copilot:request-device-code', async () => {
@@ -15577,7 +14790,7 @@ if (!gotTheLock) {
 
   ipcMain.handle(ShellIpc.OpenHtmlInBrowser, async (_event, htmlContent: string) => {
     try {
-      const tmpDir = path.join(os.tmpdir(), 'lobsterai-preview');
+      const tmpDir = path.join(os.tmpdir(), `${APP_ID}-preview`);
       fs.mkdirSync(tmpDir, { recursive: true });
       const tmpFile = path.join(tmpDir, `preview-${Date.now()}.html`);
       fs.writeFileSync(tmpFile, htmlContent, 'utf-8');
@@ -17044,7 +16257,8 @@ if (!gotTheLock) {
       store,
       { userDataDir: app.getPath('userData') },
     );
-    resolvedAuthAccessPolicy = authAccessPolicyResult.policy;
+    if (OFFLINE_EDITION) await initializeOfflineEdition(store);
+    resolvedAuthAccessPolicy = OFFLINE_EDITION ? AuthAccessPolicy.LegacyOptional : authAccessPolicyResult.policy;
     resolvedCloudSyncDefaultPolicy = resolveAndPersistCloudSyncDefaultPolicy(
       store.getDatabase(),
       store,
@@ -17288,7 +16502,7 @@ if (!gotTheLock) {
     // Enterprise config sync — must run before openclawConfigSync
     profiler.mark('enterpriseConfigSync');
     // so enterprise data is in SQLite when the config is generated.
-    const enterpriseConfigPath = resolveEnterpriseConfigPath();
+    const enterpriseConfigPath = OFFLINE_EDITION ? null : resolveEnterpriseConfigPath();
     if (enterpriseConfigPath) {
       try {
         const imStoreInstance = getIMGatewayManager().getIMStore();
@@ -17379,7 +16593,7 @@ if (!gotTheLock) {
       } catch (error) {
         console.error('[Enterprise] config sync failed:', error);
       }
-    } else {
+    } else if (!OFFLINE_EDITION) {
       // No enterprise config package found — clear any previously stored config
       // so the app exits enterprise mode after the package is removed.
       const hadEnterprise = store.get('enterprise_config');

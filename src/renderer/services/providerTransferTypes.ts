@@ -1,4 +1,4 @@
-import { EXPORT_FORMAT_TYPE } from '../constants/app';
+import type { ProviderExportFormat } from '../constants/app';
 
 export const ProviderTransferVersion = { LocalKey: 1, LegacyPassword: 2, Current: 3 } as const;
 export const ProviderTransferMode = { Configuration: 'configuration', Encrypted: 'encrypted' } as const;
@@ -47,7 +47,7 @@ export const ProviderTransferCrypto = {
 } as const;
 
 export interface EncryptedProvidersFile {
-  type: typeof EXPORT_FORMAT_TYPE;
+  type: ProviderExportFormat;
   version: typeof ProviderTransferVersion.Current;
   mode: typeof ProviderTransferMode.Encrypted;
   exportedAt: string;

@@ -9,7 +9,7 @@ import {
   resolveBaseUrl,
   resolveModelSupportsImageForProvider,
 } from '../components/settings/modelProviderUtils';
-import { EXPORT_FORMAT_TYPE } from '../constants/app';
+import { EXPORT_FORMAT_TYPE, isProviderExportFormat } from '../constants/app';
 import { decryptLegacyProviderKey } from './legacyProviderImport';
 import { decryptProviderTransfer, encryptProviderTransfer, validateEncryptedProvidersFile } from './providerTransferCrypto';
 import {
@@ -202,7 +202,7 @@ export const buildProvidersExport = async (
 
 export const parseProvidersImport = (raw: string): ParsedProvidersImport => {
   const file = parseTransferJson(raw);
-  requireTransfer(isTransferRecord(file) && file.type === EXPORT_FORMAT_TYPE);
+  requireTransfer(isTransferRecord(file) && isProviderExportFormat(file.type));
   if (file.version === ProviderTransferVersion.Current) {
     if (file.mode === ProviderTransferMode.Encrypted) {
       return { mode: ProviderTransferMode.Encrypted, file: validateEncryptedProvidersFile(file), legacy: false };
