@@ -2171,6 +2171,7 @@ interface IElectronAPI {
     setPreference: (agentId: string, presetId: ModelPresetId | null, thinkingLevel?: ModelThinkingLevel) => Promise<{ success: boolean; error?: string }>;
     selectSession: (sessionId: string, presetId: ModelPresetId, thinkingLevel?: ModelThinkingLevel) => Promise<{ success: boolean; data?: CoworkSession; error?: string }>;
   };
+  jingwei: import('../../shared/jingwei/constants').JingweiDesktop;
   auth: {
     login: (loginUrl?: string) => Promise<AuthLoginResult>;
     getAccessState: () => Promise<import('../../shared/auth/constants').AuthAccessState>;

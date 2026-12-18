@@ -6,6 +6,11 @@
  *
  * Mocks the `electron` module so CoworkStore can be imported outside Electron.
  */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
 import { beforeEach, expect, test, vi } from 'vitest';
 
 // ---------------------------------------------------------------------------
@@ -1496,6 +1501,28 @@ test('message patches preserve model preset provenance alongside remote attribut
   });
 });
 
+test('missing legacy defaults are repaired for new tasks without rewriting history or custom paths', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'xuanji-store-'));
+  const homeMock = vi.spyOn(os, 'homedir').mockReturnValue(home);
+  try {
+    const old = path.join(home, 'lobsterai', 'project');
+    const current = path.join(home, 'xuanji', 'project');
+    const custom = path.join(home, 'custom');
+    store.setConfig({ workingDirectory: old });
+    const agent = store.createAgent({ name: 'Migrated', workingDirectory: old });
+    const session = store.createSession('Previous task', old);
+    expect(store.getConfig().workingDirectory).toBe(current);
+    expect(store.getAgent(agent.id)?.workingDirectory).toBe(current);
+    expect(store.getSession(session.id)?.cwd).toBe(old);
+    store.setConfig({ workingDirectory: custom });
+    expect(store.getConfig().workingDirectory).toBe(custom);
+    expect(fs.existsSync(custom)).toBe(false);
+  } finally {
+    homeMock.mockRestore();
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test('media compaction preserves remote attribution and frozen model provenance when patching messages', () => {
   const sid = 'sess-media-remote';
   insertSession(sid);
@@ -1512,7 +1539,7 @@ test('media compaction preserves remote attribution and frozen model provenance 
   expect(metadata).toMatchObject({
     remoteRunId: 'run', remoteCommandId: 'command',
     modelPresetId: ModelPresetId.Balanced, resolvedModelId: 'original-model',
-    toolResultDetails: { status: 'succeeded', assets: [{ filePath: '/tmp/image.png', url: 'file:///tmp/image.png' }] },
+    toolResultDetails: { status: 'succeeded', assets: [{ filePath: '/tmp/image.png', url: pathToFileURL('/tmp/image.png').href }] },
   });
   expect(JSON.stringify(metadata)).not.toContain('data:image');
 });
@@ -2529,7 +2556,7 @@ test('session visibility is applied before pagination, counts, search and recent
     db.prepare("UPDATE cowork_sessions SET cwd='/mine' WHERE id='mine'").run();
     db.prepare("UPDATE cowork_sessions SET cwd='/private' WHERE id='other'").run();
   });
-  expect(store.listRecentCwds(8, owner)).toEqual(['/mine', '/tmp']);
+  expect(store.listRecentCwds(8, owner)).toEqual([path.resolve('/mine'), path.resolve('/tmp')]);
   expect(store.canReadSession('quarantined', owner)).toBe(false);
 });
 

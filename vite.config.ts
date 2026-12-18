@@ -153,6 +153,11 @@ export default defineConfig(({ command }) => {
         onstart() {},
       },
       {
+        entry: 'src/main/jingweiLoginPreload.ts',
+        vite: { build: { sourcemap: true, outDir: 'dist-electron', minify: productionMinify } },
+        onstart() {},
+      },
+      {
         entry: 'src/main/appQuitConfirmationPreload.ts',
         vite: {
           build: {
@@ -240,6 +245,7 @@ export default defineConfig(({ command }) => {
       // sandboxed thumbnail page never shares chunks with the app entry.
       input: {
         main: path.resolve(__dirname, 'index.html'),
+        jingweiLogin: path.resolve(__dirname, 'jingwei-login.html'),
         wordPanel: path.resolve(__dirname, 'word-panel.html'),
         desktopCompanion: path.resolve(__dirname, 'desktop-companion.html'),
         companionComposer: path.resolve(__dirname, 'companion-composer.html'),

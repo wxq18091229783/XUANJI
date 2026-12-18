@@ -27,7 +27,6 @@ import { expertText, filterExperts } from './catalog';
 import ExpertFeaturedScenarios from './ExpertFeaturedScenarios';
 import ExpertUpdateAction from './ExpertUpdateAction';
 import { useExpertImpressions } from './useExpertImpressions';
-import { useExpertLoginGate } from './useExpertLoginGate';
 
 interface ExpertPlazaViewProps {
   onSummon: (agent: Agent, prompt: string, reference?: PreparedImageExampleReference) => void;
@@ -40,7 +39,6 @@ interface ExpertPlazaViewProps {
 
 const ExpertPlazaView: React.FC<ExpertPlazaViewProps> = ({ onSummon, initialRequest, isSidebarCollapsed, onToggleSidebar, onNewChat, updateBadge }) => {
   const { catalog: imageCatalog } = useImageCreationCatalog();
-  const { requestLogin, loginPrompt } = useExpertLoginGate();
   const [imageExample, setImageExample] = useState<ImageCreationExample | null>(null);
   const openedInitialPreset = useRef<ExpertPlazaViewProps['initialRequest']>();
   const [catalog, setCatalog] = useState<ExpertCatalog | null>(null);
@@ -162,7 +160,6 @@ const ExpertPlazaView: React.FC<ExpertPlazaViewProps> = ({ onSummon, initialRequ
 
   const summon = async (preset: PresetAgent, prompt = expertText(preset.starterPrompts[0], language), starterIndex?: number) => {
     if (summoningRef.current) return;
-    if (requestLogin(() => { void summon(preset, prompt, starterIndex); })) return;
     summoningRef.current = true;
     setSummoning(preset.id);
     setSummonError('');
@@ -340,7 +337,6 @@ const ExpertPlazaView: React.FC<ExpertPlazaViewProps> = ({ onSummon, initialRequ
         onSummon(agent, prompt, staged);
         return true;
       }} />}
-      {loginPrompt}
     </div>
   );
 };

@@ -23,6 +23,7 @@ import {
 import { getProviderIcon, ProviderIconId } from '../../providers/uiRegistry';
 import { authService } from '../../services/auth';
 import { i18nService } from '../../services/i18n';
+import { openModelSettings } from '../../services/jingwei';
 import { LogReporterAction, reportYdAnalyzer } from '../../services/logReporter';
 import {
   isMediaAccountScopeCurrent,
@@ -823,7 +824,7 @@ const MediaModelPicker: React.FC<MediaModelPickerProps> = ({ draftKey, disabled,
   const handleLogin = async () => {
     reportMedia(UsageStage.Login);
     setIsOpen(false);
-    await authService.login();
+    openModelSettings();
   };
 
   const handleSubscribe = async () => {
@@ -1135,9 +1136,9 @@ const MediaModelPicker: React.FC<MediaModelPickerProps> = ({ draftKey, disabled,
   const renderDropdownContent = () => {
     if (!isLoggedIn) {
       return renderPromptPanel(
-        i18nService.t('mediaLoginTitle'),
-        i18nService.t('mediaLoginDesc'),
-        i18nService.t('mediaLoginBtn'),
+        i18nService.t('jingweiModel'),
+        i18nService.t('jingweiModelHint'),
+        i18nService.t('jingweiModel'),
         handleLogin,
         i18nService.t('mediaLearnMore'),
         handleSubscribe,

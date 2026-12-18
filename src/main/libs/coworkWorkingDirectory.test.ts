@@ -1,9 +1,12 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
-import { checkCoworkWorkingDirectory, CoworkWorkingDirectoryIssue } from './coworkWorkingDirectory';
+import {
+  checkCoworkWorkingDirectory, CoworkWorkingDirectoryIssue, getDefaultCoworkProjectDirectory,
+  resolveNewTaskDirectory, setWorkspaceProfile,
+} from './coworkWorkingDirectory';
 
 describe('checkCoworkWorkingDirectory', () => {
   let root: string;
@@ -13,7 +16,43 @@ describe('checkCoworkWorkingDirectory', () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
+    setWorkspaceProfile('');
     fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  test('new tasks repair only the missing former default and use the active profile', () => {
+    vi.spyOn(os, 'homedir').mockReturnValue(root);
+    const old = path.join(root, 'lobsterai', 'project');
+    const current = path.join(root, 'xuanji', 'project');
+    expect(resolveNewTaskDirectory(old)).toBe(current);
+    const check = checkCoworkWorkingDirectory(resolveNewTaskDirectory(old), {
+      recreatableDirectories: [getDefaultCoworkProjectDirectory()],
+    });
+    expect(check).toEqual({ ok: true, directory: current });
+    expect(fs.existsSync(old)).toBe(false);
+    expect(checkCoworkWorkingDirectory(old)).toMatchObject({ ok: false });
+    setWorkspaceProfile('account');
+    expect(resolveNewTaskDirectory(old)).toBe(path.join(root, 'xuanji', 'account', 'project'));
+    for (const custom of [path.join(old, 'sub'), path.join(root, 'other', 'lobsterai', 'project'), '']) {
+      expect(resolveNewTaskDirectory(custom)).toBe(custom);
+    }
+  });
+
+  test('retains an existing legacy directory, file or disconnected link', () => {
+    vi.spyOn(os, 'homedir').mockReturnValue(root);
+    const old = path.join(root, 'lobsterai', 'project');
+    fs.mkdirSync(old, { recursive: true });
+    expect(resolveNewTaskDirectory(old)).toBe(old);
+    fs.rmdirSync(old);
+    fs.writeFileSync(old, 'user file');
+    expect(resolveNewTaskDirectory(old)).toBe(old);
+    fs.unlinkSync(old);
+    const target = path.join(root, 'drive');
+    fs.mkdirSync(target);
+    fs.symlinkSync(target, old, 'junction');
+    fs.rmdirSync(target);
+    expect(resolveNewTaskDirectory(old)).toBe(old);
   });
 
   test('accepts an existing folder and resolves it', () => {

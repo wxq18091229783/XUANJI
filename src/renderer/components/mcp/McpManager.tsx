@@ -4,11 +4,12 @@ import React, { useCallback,useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { shallowEqual, useDispatch, useSelector } from 'react-redux';
 
+import { isJingweiLoginEnabled, OFFLINE_EDITION } from '../../../shared/featureFlags';
 import { McpAuthMode, McpOAuthErrorCode, McpOAuthState } from '../../../shared/mcp/auth';
 import { cliConnectorIds, type CliConnectProgress, CliConnectStage, isCliConnectorId, WECOM_CONNECTOR_ID } from '../../../shared/mcp/cliConnector';
 import { getQichachaServiceUrl, McpManagedConnection, McpManagedProvider, McpToolStatus, QICHACHA_SERVICES } from '../../../shared/mcp/constants';
 import { NeteaseMail } from '../../../shared/neteaseMail/constants';
-import { connectorRegistry, neteaseMailEntry } from '../../data/mcpRegistry';
+import { connectorRegistry as offlineConnectors, neteaseMailEntry } from '../../data/mcpRegistry';
 import { isAvailableConnector } from '../../data/openMetadata';
 import { i18nService } from '../../services/i18n';
 import { mcpService } from '../../services/mcp';
@@ -53,11 +54,14 @@ import {
   reportMcpAction,
 } from './analytics';
 import ConnectorDialog from './ConnectorDialog';
+import JingweiConnector from './JingweiConnector';
 import McpCard from './McpCard';
 import McpDetailModal, { type McpDetailInfoRow, type McpDetailStat } from './McpDetailModal';
 import McpServerFormModal from './McpServerFormModal';
 import { MCP_TAB_LABEL_KEYS, MCP_TAB_ORDER, McpTab } from './mcpTabs';
 import { describeMcpToolFilter } from './mcpToolFilterLabels';
+
+const noConnectors: typeof offlineConnectors = [];
 
 const WECOM_CHECK_TIMEOUT_MS = 5_000;
 
@@ -147,6 +151,12 @@ const MCP_DETAIL_ACTION_CLASS =
 
 const McpManager: React.FC<{ onReturnToTask?: (sessionId: string) => Promise<void> }> = ({ onReturnToTask }) => {
   const dispatch = useDispatch<AppDispatch>();
+  const [usePlatformConnector, setUsePlatformConnector] = useState(!OFFLINE_EDITION);
+  useEffect(() => {
+    if (!OFFLINE_EDITION || !isJingweiLoginEnabled(window.electron)) return;
+    void window.electron.jingwei.account().then(profile => setUsePlatformConnector(!!profile?.mcpUrl));
+  }, []);
+  const connectorRegistry = usePlatformConnector ? noConnectors : offlineConnectors;
   const servers = useSelector((state: RootState) => state.mcp.servers.filter(isAvailableConnector), shallowEqual);
   const wecomRecovery = useSelector((state: RootState) => state.mcp.wecomRecovery);
   const wecomRecoveryReadFailed = useSelector((state: RootState) => state.mcp.wecomRecoveryReadFailed);
@@ -382,7 +392,7 @@ const McpManager: React.FC<{ onReturnToTask?: (sessionId: string) => Promise<voi
       && entry.transportType === server.transportType
       && entry.command === server.command
     ));
-  }, []);
+  }, [connectorRegistry]);
 
   const getTransportSummary = (server: McpServerConfig): string => {
     if (server.transportType === 'stdio') {
@@ -452,7 +462,7 @@ const McpManager: React.FC<{ onReturnToTask?: (sessionId: string) => Promise<voi
 
   const installedItems = useMemo(
     () => buildInstalledMcpItems(servers, connectorRegistry),
-    [servers],
+    [servers, connectorRegistry],
   );
 
   const getRegistryGroupName = useCallback((item: RegistryGroupItem): string => {
@@ -520,10 +530,11 @@ const McpManager: React.FC<{ onReturnToTask?: (sessionId: string) => Promise<voi
       );
     }
     return entries;
-  }, [searchQuery, getRegistryEntryDescription, getRegistryEntryName]);
+  }, [searchQuery, getRegistryEntryDescription, getRegistryEntryName, connectorRegistry]);
 
   const filteredCli = filteredRegistry.filter(entry => entry.transportType === 'skill' && installedCliIds.includes(entry.id));
-  const installedResultCount = filteredInstalled.length + filteredCli.length;
+  const showJingwei = usePlatformConnector && (i18nService.t('jingweiConnector') + ' jingwei ask_graph').toLowerCase().includes(searchQuery.trim().toLowerCase());
+  const installedResultCount = filteredInstalled.length + filteredCli.length + Number(showJingwei);
 
   useEffect(() => {
     const query = searchQuery.trim();
@@ -1879,7 +1890,7 @@ const McpManager: React.FC<{ onReturnToTask?: (sessionId: string) => Promise<voi
         <div className="flex items-center border-b border-border">
           {MCP_TAB_ORDER.map(tab => {
             const selected = activeTab === tab;
-            const count = tab === McpTab.Marketplace ? connectorRegistry.length : installedItems.length + installedCli.length;
+            const count = (tab === McpTab.Marketplace ? connectorRegistry.length : installedItems.length + installedCli.length) + Number(usePlatformConnector);
             return (
               <button
                 key={tab}
@@ -1907,6 +1918,7 @@ const McpManager: React.FC<{ onReturnToTask?: (sessionId: string) => Promise<voi
       </div>
 
       <div className="[container-type:inline-size]">
+      {showJingwei && <JingweiConnector />}
       {/* ── Tab: Installed ──────────────────────────────── */}
       {activeTab === McpTab.Installed && (
         installedResultCount === 0 ? (
@@ -2033,7 +2045,7 @@ const McpManager: React.FC<{ onReturnToTask?: (sessionId: string) => Promise<voi
       {activeTab === McpTab.Marketplace && (
         <div>
           <div className={CONNECTOR_GRID_CLASS}>
-            {filteredRegistry.length === 0 ? (
+            {!showJingwei && filteredRegistry.length === 0 ? (
               <div className="col-span-full text-center py-12 text-sm text-secondary">
                 {i18nService.t('noMcpServersAvailable')}
               </div>

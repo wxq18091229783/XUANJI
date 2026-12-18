@@ -35,8 +35,28 @@ export interface CoworkWorkingDirectoryCheckOptions {
 const MISSING_PATH_ERROR_CODES = new Set(['ENOENT', 'ENOTDIR']);
 const WINDOWS_DRIVE_ROOT_PATTERN = /^[a-zA-Z]:\\?$/;
 
+let workspaceProfile = '';
+export function setWorkspaceProfile(key: string) { workspaceProfile = key; }
+
 export const getDefaultCoworkProjectDirectory = (): string =>
-  path.join(os.homedir(), APP_ID, 'project');
+  path.join(os.homedir(), APP_ID, workspaceProfile, 'project');
+
+// Earlier offline builds returned ~/lobsterai/project but created ~/xuanji/project.
+// Only repair that exact missing default. Existing paths and historical session snapshots stay intact.
+export function resolveNewTaskDirectory(directory: string): string {
+  if (!directory || !path.isAbsolute(directory)) return directory;
+  const legacy = path.join(os.homedir(), 'lobsterai', 'project');
+  if (path.relative(legacy, directory) !== '') return directory;
+  try {
+    // Do not dereference a dangling link or redirect a directory inside a mounted/symlinked parent.
+    if (fs.lstatSync(legacy, { throwIfNoEntry: false })) return directory;
+    const parent = fs.lstatSync(path.dirname(legacy), { throwIfNoEntry: false });
+    if (parent && (!parent.isDirectory() || parent.isSymbolicLink())) return directory;
+  } catch {
+    return directory;
+  }
+  return getDefaultCoworkProjectDirectory();
+}
 
 const isMissingPathError = (error: unknown): boolean => {
   const code = (error as NodeJS.ErrnoException | null)?.code;

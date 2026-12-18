@@ -26,6 +26,7 @@ import { authService } from '../services/auth';
 import { dshHostService, mapDshPluginModelsToStoreModels } from '../services/dshHost';
 import { getPortalPricingUrl } from '../services/endpoints';
 import { i18nService, type LanguageType } from '../services/i18n';
+import { openModelSettings } from '../services/jingwei';
 import { modelPresetName } from '../services/modelPresets';
 import {
   readRememberedModelThinkingLevel,
@@ -209,18 +210,18 @@ export const ModelAccessPromptModal: React.FC<ModelAccessPromptModalProps> = ({
   const resolvedTitleKey = titleKey ?? (
     busyPrompt ? 'modelBusyBadge' : agenticNotReadyPrompt
       ? 'modelSelectorAgenticNotReadyTitle'
-      : loginPrompt ? 'modelSelectorLoginTitle' : 'modelSelectorSubscribeTitle'
+      : loginPrompt ? 'jingweiModel' : 'modelSelectorSubscribeTitle'
   );
   const resolvedDescriptionKey = descriptionKey ?? (
     busyPrompt ? 'modelBusyHint' : agenticNotReadyPrompt
       ? 'serverModelAgenticNotReady'
-      : loginPrompt ? 'modelSelectorLoginDesc'
+      : loginPrompt ? 'jingweiModelHint'
         : promptKind === ModelAccessPromptKind.SubscriptionPriority ? 'modelSubscriptionPriorityHint' : 'modelSelectorSubscribeDesc'
   );
   const resolvedPrimaryButtonKey = primaryButtonKey ?? (
     busyPrompt ? 'close' : agenticNotReadyPrompt
       ? 'modelSelectorAgenticNotReadyBtn'
-      : loginPrompt ? 'modelSelectorLoginBtn' : 'modelSelectorSubscribeBtn'
+      : loginPrompt ? 'jingweiModel' : 'modelSelectorSubscribeBtn'
   );
 
   const openSubscriptionPage = async () => {
@@ -234,7 +235,7 @@ export const ModelAccessPromptModal: React.FC<ModelAccessPromptModalProps> = ({
   const handlePrimary = async () => {
     if (promptKind === ModelAccessPromptKind.Login) {
       onClose();
-      await authService.login();
+      openModelSettings();
       return;
     }
     if (busyPrompt || promptKind === ModelAccessPromptKind.AgenticNotReady) {
@@ -1245,7 +1246,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
       return (
         <div ref={containerRef} className="relative">
           <Tooltip
-            content={i18nService.t('modelSelectorLoginForPlanModels')}
+            content={i18nService.t('jingweiModel')}
             position={TooltipPosition.Top}
             delay={300}
             multiline
@@ -1254,12 +1255,11 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
             <button
               type="button"
               disabled={disabled}
-              onClick={handleLoginRequired}
+              onClick={openModelSettings}
               className={`flex min-w-0 items-center overflow-hidden text-secondary transition-colors hover:bg-surface-raised hover:text-foreground disabled:cursor-wait disabled:opacity-70 ${triggerClassName}`}
             >
-              <LockClosedIcon className={`${triggerIconClassName} shrink-0`} />
               <span className={iconOnly ? 'sr-only' : `${triggerTextClassName} min-w-0 truncate`}>
-                {i18nService.t('modelSelectorLoginForPlanModels')}
+                {i18nService.t('jingweiModel')}
               </span>
             </button>
           </Tooltip>

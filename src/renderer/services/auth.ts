@@ -11,7 +11,7 @@ import {
   AuthSubscriptionStatus,
 } from '@shared/auth/constants';
 import { EnterpriseAccountMode } from '@shared/enterpriseAccount/constants';
-import { OFFLINE_EDITION } from '@shared/featureFlags';
+import { ENABLE_LEGACY_CLOUD_AUTH } from '@shared/featureFlags';
 import {
   type ModelThinkingConfig,
   parseLobsterAIRequestCapabilities,
@@ -522,7 +522,7 @@ class AuthService {
    * Initialize: try to restore login state from persisted token.
    */
   async init() {
-    if (OFFLINE_EDITION) {
+    if (!ENABLE_LEGACY_CLOUD_AUTH) {
       store.dispatch(setLoggedOut());
       return;
     }
@@ -637,7 +637,7 @@ class AuthService {
    * Initiate login (opens system browser).
    */
   async login(): Promise<AuthLoginResult> {
-    if (OFFLINE_EDITION) return { success: false, reason: AuthLoginFailureReason.Cancelled };
+    if (!ENABLE_LEGACY_CLOUD_AUTH) return { success: false, reason: AuthLoginFailureReason.Cancelled };
     const replacesAttempt = browserLoginSession.getSnapshot() !== null || browserLoginSession.isCancelled();
     const attemptId = ++this.loginAttemptSequence;
     writeAuthRendererLog('info', `login attempt ${attemptId} started`);
@@ -1342,7 +1342,7 @@ class AuthService {
    * Recover account data after connectivity changes or an explicit retry.
    */
   recoverAccount(): Promise<void> {
-    if (OFFLINE_EDITION) return Promise.resolve();
+    if (!ENABLE_LEGACY_CLOUD_AUTH) return Promise.resolve();
     return this.recovery.request();
   }
 
@@ -1394,7 +1394,7 @@ class AuthService {
    * first-attempt/background-retry contract as loadServerModels.
    */
   private loadPublicPricingCatalogModels(): Promise<boolean> {
-    if (OFFLINE_EDITION) return Promise.resolve(false);
+    if (!ENABLE_LEGACY_CLOUD_AUTH) return Promise.resolve(false);
     const requestSnapshot = store.getState().auth;
     if (requestSnapshot.isLoggedIn || requestSnapshot.ownerAccountKey) {
       return Promise.resolve(false);

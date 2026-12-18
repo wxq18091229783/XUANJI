@@ -98,7 +98,7 @@ import { buildIncreasedForkTitle } from './libs/coworkForkTitle';
 import { deriveForkToolUseId } from './libs/coworkForkToolUseIds';
 import { CoworkMessageEditStore } from './libs/coworkMessageEditStore';
 import { CoworkMessageVersionStore } from './libs/coworkMessageVersionStore';
-import { getDefaultCoworkProjectDirectory } from './libs/coworkWorkingDirectory';
+import { getDefaultCoworkProjectDirectory, resolveNewTaskDirectory } from './libs/coworkWorkingDirectory';
 import { readTranscriptPageRows } from './libs/dsh/dshTranscriptPageRows';
 import { LocalDshSessionDeletions } from './libs/dsh/localDshSessionDeletions';
 import { compactMessageMetadataMedia } from './libs/mediaMetadataCompaction';
@@ -3385,7 +3385,7 @@ export class CoworkStore {
     const cfg = new Map(configRows.map(r => [r.key, r.value]));
 
     return {
-      workingDirectory: cfg.get('workingDirectory') || getDefaultCoworkProjectDirectory(),
+      workingDirectory: resolveNewTaskDirectory(cfg.get('workingDirectory') || getDefaultCoworkProjectDirectory()),
       systemPrompt: getDefaultSystemPrompt(),
       executionMode: parseExecutionMode(cfg.get('executionMode')),
       agentEngine: 'dsh' as CoworkAgentEngine,
@@ -4529,7 +4529,7 @@ export class CoworkStore {
       modelSelectionMode: row.model_selection_mode === AgentModelSelectionMode.Inherit
         ? AgentModelSelectionMode.Inherit : AgentModelSelectionMode.Explicit,
       thinkingLevel: parseModelThinkingLevel(row.thinking_level) ?? '',
-      workingDirectory: row.working_directory || '',
+      workingDirectory: resolveNewTaskDirectory(row.working_directory || ''),
       icon: row.icon,
       iconCustomized: !usesManagedPresetAvatar({
         id: row.id, source: row.source as AgentSource, presetId: row.preset_id, icon: row.icon,

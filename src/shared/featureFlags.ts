@@ -14,10 +14,16 @@ export const ENABLE_OPENCLAW_SKILL_SYNC = false;
 declare const __XUANJI_OFFLINE__: boolean;
 export const OFFLINE_EDITION = typeof __XUANJI_OFFLINE__ !== 'undefined' && __XUANJI_OFFLINE__;
 
+// The offline bundle is assembled on Windows for both Windows and Kylin.
+export function isJingweiLoginEnabled(target: { platform: string; arch: string }, offline = OFFLINE_EDITION) {
+  return !offline || (target.platform === 'linux' && target.arch === 'arm64');
+}
+
 /**
  * Whether to show Expert Plaza entry points in the renderer.
  */
 export const ENABLE_EXPERT_PLAZA_UI = true;
 
-/** Release switch for account cloud sync and phone access, including saved opt-ins. */
-export const ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC = !OFFLINE_EDITION;
+/** Jingwei credentials are never valid for the previous cloud account, phone or sync services. */
+export const ENABLE_LEGACY_CLOUD_AUTH = false;
+export const ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC = ENABLE_LEGACY_CLOUD_AUTH;

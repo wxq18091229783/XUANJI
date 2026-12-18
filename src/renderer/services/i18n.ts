@@ -3,6 +3,7 @@ import { desktopCompanionTranslations } from '../../shared/desktopCompanion/copy
 import { homeShowcaseTranslations } from '../../shared/homeShowcase/copy';
 import { imageCreationTranslations } from '../../shared/imageCreation/copy';
 import { imageEditingTranslations } from '../../shared/imageEditing/copy';
+import { jingweiTranslations } from '../../shared/jingwei/copy';
 import { mediaTranslations } from '../../shared/media/copy';
 import { neteaseMailTranslations } from '../../shared/neteaseMail/copy';
 import { pptCreationTranslations } from '../../shared/pptCreation/copy';
@@ -5301,6 +5302,7 @@ const translations: Record<LanguageType, Record<string, string>> = {
     pluginsUpdateConfirm: '确认更新插件',
 
     // IM Bot
+    ...jingweiTranslations.zh,
     imBot: 'IM 机器人',
     imNoApplications: '暂无可用的 IM 应用',
     dingtalk: '钉钉',
@@ -11773,6 +11775,7 @@ const translations: Record<LanguageType, Record<string, string>> = {
     pluginsUpdateConfirm: 'Confirm Plugin Update',
 
     // IM Bot
+    ...jingweiTranslations.en,
     imBot: 'IM Bot',
     imNoApplications: 'No IM apps available',
     dingtalk: 'DingTalk',

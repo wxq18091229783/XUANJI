@@ -164,6 +164,7 @@ import {
 } from '../shared/htmlShare/constants';
 import { ImIpcChannel } from '../shared/im/constants';
 import { type ImageCreationCatalog, ImageCreationIpc, type ImageExampleReference } from '../shared/imageCreation/constants';
+import { type JingweiDesktop,JingweiIpc } from '../shared/jingwei/constants';
 import {
   KitIpcChannel,
   type KitReference,
@@ -1791,6 +1792,14 @@ contextBridge.exposeInMainWorld('electron', {
     setPreference: (agentId: string, presetId: ModelPresetId | null, thinkingLevel?: ModelThinkingLevel) => ipcRenderer.invoke(ModelPresetIpc.SetPreference, agentId, presetId, thinkingLevel),
     selectSession: (sessionId: string, presetId: ModelPresetId, thinkingLevel?: ModelThinkingLevel) => ipcRenderer.invoke(ModelPresetIpc.SelectSession, sessionId, presetId, thinkingLevel),
   },
+  jingwei: {
+    account: () => ipcRenderer.invoke(JingweiIpc.Account),
+    signOut: () => ipcRenderer.invoke(JingweiIpc.SignOut),
+    check: () => ipcRenderer.invoke(JingweiIpc.Check),
+    ontologies: () => ipcRenderer.invoke(JingweiIpc.Ontologies),
+    ask: input => ipcRenderer.invoke(JingweiIpc.Ask, input),
+    reset: () => ipcRenderer.invoke(JingweiIpc.Reset),
+  } satisfies JingweiDesktop,
   auth: {
     getAccessState: (): Promise<AuthAccessState> => ipcRenderer.invoke(AuthIpcChannel.GetAccessState),
     login: (loginUrl?: string) => ipcRenderer.invoke(AuthIpcChannel.Login, { loginUrl }),

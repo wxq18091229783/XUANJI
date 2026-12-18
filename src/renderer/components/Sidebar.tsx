@@ -62,7 +62,7 @@ import SidebarExpertIcon from './icons/SidebarExpertIcon';
 import SidebarLibraryIcon from './icons/SidebarLibraryIcon';
 import SidebarToggleIcon from './icons/SidebarToggleIcon';
 import TrashIcon from './icons/TrashIcon';
-import LoginButton from './LoginButton';
+import JingweiAccount from './login/JingweiAccount';
 import type { SettingsOpenOptions } from './Settings';
 import SidebarCapabilitiesMenu from './SidebarCapabilitiesMenu';
 import SidebarExperienceSlot from './SidebarExperienceSlot';
@@ -1021,10 +1021,7 @@ const Sidebar: React.FC<SidebarProps> = ({
           <div className="flex items-center justify-between gap-2">
             {!hideLogin && (
               <div className="min-w-0 shrink-0">
-                <LoginButton
-                  contentLeftOffset={isCollapsed ? 0 : sidebarWidth}
-                  loggedOutVariant="sidebarPromo"
-                />
+                <JingweiAccount collapsed={isCollapsed} />
               </div>
             )}
             <div className="ml-auto flex shrink-0 items-center justify-end gap-1">

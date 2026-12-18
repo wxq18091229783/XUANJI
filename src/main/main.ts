@@ -180,7 +180,7 @@ import {
   EnterpriseQuotaMessageMetadataKey,
 } from '../shared/enterpriseAccount/constants';
 import { resolveEnterpriseQuotaError } from '../shared/enterpriseAccount/quotaError';
-import { ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC, OFFLINE_EDITION } from '../shared/featureFlags';
+import { ENABLE_LEGACY_CLOUD_AUTH, ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC, isJingweiLoginEnabled, OFFLINE_EDITION } from '../shared/featureFlags';
 import {
   HtmlShareAccessMode,
   type HtmlShareAccessMode as HtmlShareAccessModeValue,
@@ -197,6 +197,7 @@ import { IM_BOT_APPLICATIONS, ImIpcChannel } from '../shared/im/constants';
 import { legacyWeixinAccountId } from '../shared/im/weixin';
 import { imageEditMessageMetadata } from '../shared/imageEditing/messageSnapshot';
 import { ImageEditingIpc, ImageEditOperation, type ImageEditRequest } from '../shared/imageEditing/types';
+import { JingweiServer } from '../shared/jingwei/constants';
 import type {
   InstalledKitRecord,
   KitReference,
@@ -379,6 +380,7 @@ import {
 import { registerEnterpriseAccountHandlers } from './ipcHandlers/enterpriseAccount';
 import { registerImageCreationHandlers } from './ipcHandlers/imageCreation';
 import { registerImageEditingHandlers } from './ipcHandlers/imageEditing';
+import { jingwei } from './ipcHandlers/jingwei';
 import { registerKitHandlers } from './ipcHandlers/kits';
 import { hasUnsafeMarkdownEdits, registerMarkdownEditingHandlers } from './ipcHandlers/markdownEditing';
 import { cancelAllMcpOAuthLogins, registerMcpHandlers, syncPkulawEnvironment } from './ipcHandlers/mcp';
@@ -400,6 +402,7 @@ import { registerSiteIpcHandlers } from './ipcHandlers/site';
 import { registerSkillHandlers } from './ipcHandlers/skills';
 import { registerSubscriptionTrialIpcHandlers } from './ipcHandlers/subscriptionTrial';
 import { registerWordPanelHandlers } from './ipcHandlers/wordPanel';
+import { resolveJingweiPaths } from './jingwei/paths';
 import { LibraryFileAccessError, LibraryFileAccessPolicy } from './library/libraryFileAccess';
 import { LibraryIndexService } from './library/libraryIndexService';
 import { registerLibraryIpcHandlers } from './library/libraryIpc';
@@ -438,11 +441,7 @@ import {
   evaluateAuthAccessState,
   resolveAndPersistAuthAccessPolicy,
 } from './libs/authAccessPolicy';
-import { openBrowserLogin } from './libs/authBrowserLogin';
-import { AuthCallbackRouter } from './libs/authCallbackRouter';
 import { AuthGateLifecycleCoordinator } from './libs/authGateLifecycle';
-import { startAuthLocalCallback, stopAuthLocalCallback } from './libs/authLocalCallbackServer';
-import { AuthLoginAttempt } from './libs/authLoginAttempt';
 import {
   type AuthFetch,
   AuthSessionManager,
@@ -468,7 +467,6 @@ import {
   setAuthTokensGetter,
   setServerBaseUrlGetter,
   setStoreGetter,
-  updateServerModelMetadata,
   updateServerModelMetadataFromResponse,
 } from './libs/claudeSettings';
 import {
@@ -516,6 +514,7 @@ import {
   CoworkWorkingDirectoryIssue,
   type CoworkWorkingDirectoryProblem,
   getDefaultCoworkProjectDirectory,
+  resolveNewTaskDirectory,
 } from './libs/coworkWorkingDirectory';
 import { hasUnrestoredRemoteSidecars } from './libs/dataMigration/archiveWhitelist';
 import { performPendingDataMigrationRestoreSync } from './libs/dataMigration/dataMigrationService';
@@ -523,7 +522,6 @@ import { isDecisionModelActive } from './libs/decisionModelConfig';
 import { DesktopNotificationManager } from './libs/desktopNotificationManager';
 import { clearLegacyDevelopmentServerHttpCache } from './libs/developmentHttpCache';
 import {
-  buildDevelopmentProtocolArgs,
   DevelopmentProtocolSwitch,
   resolveDevelopmentLaunchContext,
 } from './libs/developmentProtocolContext';
@@ -751,13 +749,11 @@ import { createNeteaseMailDesktop } from './mcp/neteaseMail/desktop';
 import { WecomRecoveryStore } from './mcp/wecomRecovery';
 import {
   type AccountBoundValue,
-  type AuthExchangeIntentSnapshot,
   type AuthStateSnapshot,
   bindAccountValue,
   canAccessTrackedMediaTask,
   clearMediaTaskOwnerAliasesForOwner,
   createAccountScopedFetch,
-  isAuthExchangeIntentCurrent,
   isAuthStateSnapshotCurrent,
   isMediaAccountScopeCurrent,
   isMediaAccountScopeSnapshotCurrent,
@@ -2183,9 +2179,15 @@ const developmentLaunchContext = resolveDevelopmentLaunchContext({
   startUrlArgument: app.commandLine.getSwitchValue(DevelopmentProtocolSwitch.StartUrl),
 });
 
+const loginEnabled = isJingweiLoginEnabled(process);
+const profiles = resolveJingweiPaths(
+  developmentLaunchContext.userDataDir || path.join(app.getPath('appData'), OFFLINE_EDITION ? `${APP_ID}-offline` : APP_ID),
+  OFFLINE_EDITION,
+);
 const configureUserDataPath = (): void => {
-  const appDataPath = app.getPath('appData');
-  const preferredUserDataPath = developmentLaunchContext.userDataDir || path.join(appDataPath, OFFLINE_EDITION ? `${APP_ID}-offline` : APP_ID);
+  const preferredUserDataPath = profiles.startup;
+  fs.mkdirSync(loginEnabled ? profiles.login : preferredUserDataPath, { recursive: true });
+  if (loginEnabled) app.setPath('sessionData', profiles.login);
   const currentUserDataPath = app.getPath('userData');
 
   if (currentUserDataPath !== preferredUserDataPath) {
@@ -2196,21 +2198,24 @@ const configureUserDataPath = (): void => {
 
 configureUserDataPath();
 let startupDataMigrationRestoreResult: DataMigrationLastRestoreResult | null = null;
-try {
-  startupDataMigrationRestoreResult = performPendingDataMigrationRestoreSync({
-    appDataPath: app.getPath('appData'), safeStorage,
-    userDataPath: app.getPath('userData'),
-    rollbackRootPath: path.join(app.getPath('appData'), `${APP_ID}-migration-rollbacks`),
-    defaultWorkingDirectory: getDefaultCoworkProjectDirectory(),
-  });
-} catch (error) {
-  console.error('[DataMigration] pending restore failed before logger initialization:', error);
+function initializeUserStorage() {
+  try {
+    startupDataMigrationRestoreResult = performPendingDataMigrationRestoreSync({
+      appDataPath: app.getPath('appData'), safeStorage,
+      userDataPath: app.getPath('userData'),
+      rollbackRootPath: path.join(app.getPath('appData'), `${APP_ID}-migration-rollbacks`),
+      defaultWorkingDirectory: getDefaultCoworkProjectDirectory(),
+    });
+  } catch (error) {
+    console.error('[DataMigration] pending restore failed before logger initialization:', error);
+  }
+  initLogger();
+  if (startupDataMigrationRestoreResult) {
+    const status = startupDataMigrationRestoreResult.status;
+    console.log(`[DataMigration] pending restore finished with status ${status}`);
+  }
 }
-initLogger();
-if (startupDataMigrationRestoreResult) {
-  const status = startupDataMigrationRestoreResult.status;
-  console.log(`[DataMigration] pending restore finished with status ${status}`);
-}
+if (!loginEnabled) initializeUserStorage();
 
 const isDev = developmentLaunchContext.isDev;
 const isLinux = process.platform === 'linux';
@@ -2281,12 +2286,13 @@ const normalizeWindowsShellPath = (inputPath: string): string => {
 };
 
 // 配置应用
-// Linux/Windows 禁用 Chromium 沙箱：桌面应用渲染自有代码，风险可控；
+// 麒麟离线版保留启动时的沙箱和共享内存设置。此时 Linux zygote 已启动，
+// 再追加 no-sandbox 会导致渲染进程创建共享内存失败并以 133 退出。
 // Windows 下以管理员运行时沙箱无法降权会导致 GPU 进程启动失败 (error_code=18)
-if (isLinux || isWindows) {
+if (isWindows || (isLinux && !OFFLINE_EDITION)) {
   app.commandLine.appendSwitch('no-sandbox');
 }
-if (isLinux) {
+if (isLinux && !OFFLINE_EDITION) {
   app.commandLine.appendSwitch('disable-dev-shm-usage');
 }
 if (disableGpu) {
@@ -2416,7 +2422,7 @@ const getAuthAccessState = (): AuthAccessState => {
   return evaluateAuthAccessState({
     policy: resolvedAuthAccessPolicy,
     enterpriseLoginHidden: enterpriseConfig?.ui?.login === 'hide',
-    hasCredentials: Boolean(store.get('auth_tokens')),
+    hasCredentials: ENABLE_LEGACY_CLOUD_AUTH && Boolean(store.get('auth_tokens')),
     lastSessionChangeReason: lastAuthGateSessionChangeReason,
     privacyAgreed: store.get<boolean>('privacy_agreed') === true,
   });
@@ -3175,7 +3181,7 @@ const resolveAgentDefaultWorkingDirectory = (agentId?: string): string => {
 
 const resolveSessionWorkingDirectory = (options: { cwd?: string; agentId?: string }): string => {
   const explicitWorkingDirectory = options.cwd?.trim();
-  if (explicitWorkingDirectory) return explicitWorkingDirectory;
+  if (explicitWorkingDirectory) return resolveNewTaskDirectory(explicitWorkingDirectory);
   return resolveAgentDefaultWorkingDirectory(options.agentId);
 };
 
@@ -3355,10 +3361,12 @@ const syncOpenClawConfig = async (options: {
 
     // Collect user, marketplace, Office, and In-App Browser MCP servers.
     const mcpServers: LobsterMcpServerRecord[] = [];
+    if (jingwei.server) mcpServers.push(jingwei.server);
     try {
       const bridgeSecret = getMcpRuntime().getBridgeSecret();
       const resolvedUserServers = await getMcpRuntime().refreshResolvedServersCache();
       for (const srv of resolvedUserServers) {
+        if ((!OFFLINE_EDITION || jingwei.server) && srv.name === JingweiServer) continue;
         const resolvedEnv: Record<string, string> = { ...(srv.env ?? {}) };
         if (srv.gatewayEnvRefs) {
           for (const [envKey, refName] of Object.entries(srv.gatewayEnvRefs)) {
@@ -5293,39 +5301,6 @@ if (!gotTheLock) {
   }
   app.quit();
 } else {
-  // Leave the online installation's OAuth handler untouched.
-  if (!OFFLINE_EDITION && !app.isPackaged) {
-    // The OS does not inherit our shell environment. Replay the profile before
-    // acquiring the single-instance lock, and the renderer URL for cold launches.
-    app.setAsDefaultProtocolClient(APP_ID, process.execPath, buildDevelopmentProtocolArgs({
-      entryPoint: path.resolve(process.argv[1]),
-      userDataDir: app.getPath('userData'),
-      isDev,
-      serverUrl: DEV_SERVER_URL,
-    }));
-  } else if (!OFFLINE_EDITION) {
-    app.setAsDefaultProtocolClient(APP_ID);
-  }
-
-  const authLoginAttempt = new AuthLoginAttempt();
-  const authCallbackRouter = new AuthCallbackRouter({
-    acceptsCallback: () => authLoginAttempt.acceptsCallback(),
-    getTarget: () => {
-      if (!mainWindow || mainWindow.isDestroyed()) return null;
-      return mainWindow.webContents;
-    },
-    onParseError: error => {
-      console.error('[Main] Failed to parse deep link:', error);
-    },
-  });
-
-  /**
-   * Parse an application deep link and send (or buffer) the auth code.
-   */
-  const handleDeepLink = (url: string) => {
-    authCallbackRouter.handleDeepLink(url);
-  };
-
   // First-frame gate for window activation. Showing a window whose renderer
   // has never painted produces a stuck plain-white window (field case: slow
   // first load after install while security software scans the fresh files,
@@ -5382,15 +5357,8 @@ if (!gotTheLock) {
     fn(`[Renderer][${safeTag}] ${safeMessage}`);
   });
 
-  // Allow renderer to retrieve a buffered auth code on init
-  ipcMain.handle(AuthIpcChannel.GetPendingCallback, () =>
-    authCallbackRouter.markListenerReadyAndConsumePending());
-
-  // macOS: handle open-url event for deep links
-  app.on('open-url', (event, url) => {
-    event.preventDefault();
-    handleDeepLink(url);
-  });
+  // Older preloads can still probe these channels, but cannot start browser sign-in.
+  ipcMain.handle(AuthIpcChannel.GetPendingCallback, () => null);
 
   // macOS: Finder "Open With" and drops on the Dock icon. electron-builder.json
   // declares public.content/public.archive/public.folder for the Open With
@@ -5462,6 +5430,7 @@ if (!gotTheLock) {
   });
 
   app.on('second-instance', (_event, commandLine, workingDirectory) => {
+    if (jingwei.focusLogin()) return;
     console.debug('[Main] second-instance event', { commandLine, workingDirectory });
     // An OpenClaw child that runs a bundled script through the app binary
     // without ELECTRON_RUN_AS_NODE lands here; it must not attach the script
@@ -5478,12 +5447,6 @@ if (!gotTheLock) {
     if (isDataMigrationRestoreInProgress) {
       console.log('[DataMigration] ignored second-instance activation while restore is in progress.');
       return;
-    }
-
-    // Check for deep link in command line args (Windows/Linux)
-    const deepLink = commandLine.find(arg => arg.startsWith(`${APP_ID}://`));
-    if (deepLink) {
-      handleDeepLink(deepLink);
     }
 
     for (const entry of collectWindowsOpenWithArgv(commandLine, workingDirectory)) {
@@ -5562,7 +5525,8 @@ if (!gotTheLock) {
       if (isAuthGateBlocked()) {
         return;
       }
-      const proxyChanged = previousAppConfig?.useSystemProxy !== nextAppConfig?.useSystemProxy;
+      const proxyChanged = getUseSystemProxyFromConfig(previousAppConfig)
+        !== getUseSystemProxyFromConfig(nextAppConfig);
       if (proxyChanged && getDshBootstrap().getEngineStatus().phase === 'running') {
         console.log('[DSH] Deferred app_config sync to the system proxy watcher.');
         return;
@@ -5862,8 +5826,6 @@ if (!gotTheLock) {
     revalidatePreviewSessions();
     revalidateLocalFileProtocolStreams();
   };
-  let authExchangeIntentSequence = 0;
-  let activeAuthExchangeIntent: AuthExchangeIntentSnapshot | null = null;
 
   /**
    * Helper: Persist auth tokens into the kv store.
@@ -5873,6 +5835,7 @@ if (!gotTheLock) {
   };
 
   const getAuthTokens = (): { accessToken: string; refreshToken: string } | null => {
+    if (!ENABLE_LEGACY_CLOUD_AUTH) return null;
     return getStore().get<{ accessToken: string; refreshToken: string }>('auth_tokens') || null;
   };
 
@@ -5903,6 +5866,7 @@ if (!gotTheLock) {
   );
 
   const getAuthUser = (): Record<string, unknown> | null => {
+    if (!ENABLE_LEGACY_CLOUD_AUTH) return null;
     try {
       return getStore().get<Record<string, unknown>>(LogReporterStoreKey.AuthUser) || null;
     } catch (error) {
@@ -6009,8 +5973,6 @@ if (!gotTheLock) {
       return false;
     }
 
-    authExchangeIntentSequence += 1;
-    activeAuthExchangeIntent = null;
     authAccountGeneration += 1;
     const quotaGateChanged = (
       cachedSubscriptionStatus !== AuthSubscriptionStatus.Free
@@ -9013,8 +8975,6 @@ if (!gotTheLock) {
   }): void => {
     const previousAccountScope = getCurrentMediaAccountScope();
     const previousQuotaGateState = getAuthQuotaGateState();
-    authExchangeIntentSequence += 1;
-    activeAuthExchangeIntent = null;
     authAccountGeneration += 1;
     mediaSelectionBySession.clear();
     mediaTurnAccountScopeBySession.clear();
@@ -9085,33 +9045,10 @@ if (!gotTheLock) {
     return quota;
   };
 
-  ipcMain.handle(AuthIpcChannel.Login, async (_event, { loginUrl }: { loginUrl?: string } = {}) => {
-    if (OFFLINE_EDITION) return { success: false, reason: AuthLoginFailureReason.Cancelled };
-    const generation = authLoginAttempt.begin();
-    authCallbackRouter.clearPending();
-    await Promise.all([stopAuthLocalCallback(), authLoginAttempt.waitForExchange()]);
-    const isCurrent = () => authLoginAttempt.isCurrent(generation);
-    if (!isCurrent()) return { success: false, reason: AuthLoginFailureReason.Cancelled };
-    return openBrowserLogin({
-      baseUrl: loginUrl || `${getServerApiBaseUrl()}/login`,
-      openExternal: url => shell.openExternal(url),
-      isCurrent,
-      startLocalCallback: () => startAuthLocalCallback({
-        onCode: code => {
-          if (!isCurrent()) return;
-          authCallbackRouter.handleAuthCode(code);
-          focusMainWindow('local auth callback');
-        },
-      }),
-    });
-  });
-
-  ipcMain.handle(AuthIpcChannel.CancelLogin, async () => {
-    authLoginAttempt.cancel();
-    authCallbackRouter.clearPending();
-    await Promise.all([stopAuthLocalCallback(), authLoginAttempt.waitForExchange()]);
-    return { success: true };
-  });
+  const browserLoginRetired = () => ({ success: false, reason: AuthLoginFailureReason.Cancelled });
+  ipcMain.handle(AuthIpcChannel.Login, browserLoginRetired);
+  ipcMain.handle(AuthIpcChannel.Exchange, browserLoginRetired);
+  ipcMain.handle(AuthIpcChannel.CancelLogin, () => ({ success: true }));
 
   registerFeedbackIpc({
     ipcMain,
@@ -9176,187 +9113,6 @@ if (!gotTheLock) {
       return null;
     }
   };
-
-  ipcMain.handle(AuthIpcChannel.Exchange, (_event, { code }: { code: string }) => authLoginAttempt.runExchange(async (loginAttempt) => {
-    if (OFFLINE_EDITION) return { success: false, reason: AuthLoginFailureReason.Cancelled };
-    const startingTokens = getAuthTokens();
-    const startingScopePending = getStore().get<boolean>(remoteScopePendingKey) === true;
-    const startingUser = getAuthUser();
-    const startingEnterpriseContext = getPersistedEnterpriseAccountContext(getStore());
-    const startingQuotaGateState = getAuthQuotaGateState();
-    const startingServerModels = getAllServerModelMetadata();
-    const exchangeIntent: AuthExchangeIntentSnapshot = {
-      intentId: ++authExchangeIntentSequence,
-      accountGeneration: authAccountGeneration,
-      accessToken: startingTokens?.accessToken ?? null,
-      refreshToken: startingTokens?.refreshToken ?? null,
-    };
-    activeAuthExchangeIntent = exchangeIntent;
-    const isExchangeIntentCurrent = (): boolean => isAuthExchangeIntentCurrent(
-      exchangeIntent,
-      activeAuthExchangeIntent?.intentId ?? null,
-      authAccountGeneration,
-      getAuthTokens(),
-    );
-    let committedExchangeGeneration: number | null = null;
-
-    try {
-      const serverBaseUrl = getServerApiBaseUrl();
-      const exchangeUrl = `${serverBaseUrl}/api/auth/exchange`;
-      console.log(`[Auth] requesting auth exchange at ${exchangeUrl}`);
-      const resp = await net.fetch(exchangeUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(withKeyfromBody({ authCode: code })),
-        signal: AbortSignal.any([loginAttempt.signal, AbortSignal.timeout(30_000)]),
-      });
-      if (!resp.ok) {
-        return { success: false, error: `Exchange failed: ${resp.status}` };
-      }
-      const body = (await resp.json()) as {
-        code: number;
-        message?: string;
-        data: {
-          accessToken: string;
-          refreshToken: string;
-          user: Record<string, unknown>;
-          quota: Record<string, unknown>;
-        };
-      };
-      if (body.code !== 0 || !body.data) {
-        return { success: false, error: body.message || 'Exchange failed' };
-      }
-      if (!isExchangeIntentCurrent() || !loginAttempt.isCurrent()) {
-        return { success: false, error: t('authAccountChanged') };
-      }
-
-      const previousAccountScope = getCurrentMediaAccountScope();
-      activeAuthExchangeIntent = null;
-      authAccountGeneration += 1;
-      messageSpeechController?.stop();
-      desktopCompanionManager?.resetLanguageTools();
-      const exchangeAccountGeneration = authAccountGeneration;
-      clearServerModelMetadata();
-      // A login exchange can switch accounts without an explicit logout.
-      // Reset entitlement fallbacks before normalizing the new account so a
-      // partial quota payload cannot inherit the previous account's plan.
-      resetAuthQuotaGateState();
-      const exchanged = body.data;
-      getStore().transactionWithChanges(() => {
-        getStore().set(remoteScopePendingKey, true);
-        clearEnterpriseAccountContext(getStore());
-        saveAuthTokens(exchanged.accessToken, exchanged.refreshToken);
-        getStore().set(LogReporterStoreKey.AuthUser, exchanged.user);
-      });
-      committedExchangeGeneration = exchangeAccountGeneration;
-      const enterpriseContext = await syncEnterpriseAccountContextFromPayload(body.data);
-      if (!loginAttempt.isCurrent()) throw new Error('Login was cancelled or replaced');
-      const requiresEnterpriseContext = (
-        readAccountMode(body.data) === EnterpriseAccountMode.Enterprise
-        || body.data.quota.subscriptionStatus === AuthSubscriptionStatus.Enterprise
-      );
-      if (requiresEnterpriseContext && !enterpriseContext) {
-        throw new Error('Enterprise account context was unavailable after token exchange');
-      }
-      if (
-        authAccountGeneration !== exchangeAccountGeneration
-        || authExchangeIntentSequence !== exchangeIntent.intentId
-      ) {
-        return { success: false, error: t('authAccountChanged') };
-      }
-      mediaSelectionBySession.clear();
-      mediaTurnAccountScopeBySession.clear();
-      clearAllSessionMediaReferences();
-      getStore().delete(remoteScopePendingKey);
-      if (previousAccountScope) {
-        clearMediaPollingStateForOwner(previousAccountScope.ownerAccountKey);
-      }
-      if (pendingMediaTasks.size === 0) {
-        stopMediaPollTimer();
-      }
-      console.log(
-        `[Auth] exchange completed; enterpriseContext=${enterpriseContext ? 'present' : 'absent'}`,
-      );
-      const quota = normalizeQuota(body.data.quota);
-      const purchaseOffer = await activateLowCreditPurchaseOffer(loginAttempt.signal);
-      if (!loginAttempt.isCurrent()) throw new Error('Login was cancelled or replaced');
-      if (
-        authAccountGeneration !== exchangeAccountGeneration
-        || authExchangeIntentSequence !== exchangeIntent.intentId
-      ) {
-        return { success: false, error: t('authAccountChanged') };
-      }
-      // No quota-gate config sync here even when the entitlement changed: the
-      // server model metadata was just cleared, so a sync now renders a config
-      // without the plan catalog or the model-compat plugin and restarts the
-      // gateway, and the renderer's post-login model load then restarts it
-      // again to restore them. That load syncs once and reads the new gate.
-      // The initiating renderer applies the exchange result; other windows
-      // must refresh their own auth stores without consuming the OAuth code.
-      lastAuthGateSessionChangeReason = null;
-      emitAuthAccessStateChanged();
-      void authGateLifecycle?.syncState('user-login');
-      emitAuthSessionChanged({
-        status: AuthSessionStatus.Authenticated,
-        reason: AuthSessionChangeReason.UserLogin,
-      }, _event.sender.id);
-      desktopCompanionManager?.handleLoginSucceeded();
-      return {
-        success: true,
-        user: body.data.user,
-        quota,
-        purchaseOffer,
-        enterpriseContext,
-      };
-    } catch (error) {
-      if (
-        committedExchangeGeneration !== null
-        && authAccountGeneration === committedExchangeGeneration
-        && authExchangeIntentSequence === exchangeIntent.intentId
-      ) {
-        authAccountGeneration += 1;
-        getStore().transactionWithChanges(() => {
-          if (startingTokens) {
-            saveAuthTokens(startingTokens.accessToken, startingTokens.refreshToken);
-          } else {
-            clearAuthTokens();
-          }
-          if (startingUser) {
-            getStore().set(LogReporterStoreKey.AuthUser, startingUser);
-          } else {
-            getStore().delete(LogReporterStoreKey.AuthUser);
-          }
-          if (startingEnterpriseContext) {
-            persistEnterpriseAccountContext(getStore(), startingEnterpriseContext);
-          } else {
-            clearEnterpriseAccountContext(getStore());
-          }
-          if (startingScopePending) getStore().set(remoteScopePendingKey, true);
-          else getStore().delete(remoteScopePendingKey);
-        });
-        updateServerModelMetadata(startingServerModels);
-        cachedSubscriptionStatus = startingQuotaGateState.subscriptionStatus;
-        cachedMediaGenerationEntitled = startingQuotaGateState.mediaGenerationEntitled;
-        syncOpenClawConfig({
-          reason: 'auth-exchange-rollback',
-          restartGatewayIfRunning: false,
-        }).catch(syncError => {
-          console.warn('[Auth] failed to sync OpenClaw config after exchange rollback:', syncError);
-        });
-        console.warn('[Auth] rolled back local credentials after an incomplete exchange');
-      }
-      if (loginAttempt.isCurrent()) console.error('[Auth] exchange failed:', error);
-      else console.debug('[Auth] cancelled or replaced login exchange settled');
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Exchange failed',
-      };
-    } finally {
-      if (activeAuthExchangeIntent?.intentId === exchangeIntent.intentId) {
-        activeAuthExchangeIntent = null;
-      }
-    }
-  }));
 
   ipcMain.handle(AuthIpcChannel.GetCachedSnapshot, () => {
     try {
@@ -9620,7 +9376,7 @@ if (!gotTheLock) {
   });
 
   ipcMain.handle(AuthIpcChannel.GetActiveClientBanner, async () => {
-    if (OFFLINE_EDITION) return { success: false };
+    if (!ENABLE_LEGACY_CLOUD_AUTH) return { success: false };
     try {
       const serverBaseUrl = getServerApiBaseUrl();
       const url = appendKeyfromQuery(appendClientBannerVersion(
@@ -9638,7 +9394,7 @@ if (!gotTheLock) {
   });
 
   ipcMain.handle(AuthIpcChannel.GetActiveClientBanners, async () => {
-    if (OFFLINE_EDITION) return { success: false };
+    if (!ENABLE_LEGACY_CLOUD_AUTH) return { success: false };
     try {
       const serverBaseUrl = getServerApiBaseUrl();
       const url = appendKeyfromQuery(appendClientBannerVersion(
@@ -9656,7 +9412,7 @@ if (!gotTheLock) {
   });
 
   ipcMain.handle(AuthIpcChannel.GetClientBannerSnapshot, async (_event, placementArg?: unknown) => {
-    if (OFFLINE_EDITION) return { success: false };
+    if (!ENABLE_LEGACY_CLOUD_AUTH) return { success: false };
     const serverBaseUrl = getServerApiBaseUrl();
     const placement = encodeURIComponent(normalizeClientBannerPlacement(placementArg));
     const bannerFetchDeps = {
@@ -9776,6 +9532,7 @@ if (!gotTheLock) {
   });
 
   ipcMain.handle(AuthIpcChannel.GetPricingCatalog, async () => {
+    if (!ENABLE_LEGACY_CLOUD_AUTH) return { success: false };
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), PRICING_CATALOG_REQUEST_TIMEOUT_MS);
     try {
@@ -15738,6 +15495,7 @@ if (!gotTheLock) {
     const completeInitialReady = (source: MainWindowReadySource) => {
       if (hasCompletedInitialReady) return;
       hasCompletedInitialReady = true;
+      jingwei.finishLogin();
       clearTimeout(showFallbackTimer);
       clearReadyFallback();
       if (isQuitting || !mainWindow || mainWindow.isDestroyed()) return;
@@ -15836,7 +15594,6 @@ if (!gotTheLock) {
 
     // 处理渲染进程崩溃或退出
     mainWindow.webContents.on('render-process-gone', (_event, details) => {
-      authCallbackRouter.markRendererUnavailable();
       console.error('Window render process gone:', details);
       scheduleReload('webContents-crashed');
     });
@@ -15885,7 +15642,6 @@ if (!gotTheLock) {
       if (isMainFrame && !isInPlace) {
         isOpenSessionFromNotificationReady = false;
       }
-      authCallbackRouter.handleNavigationStarted({ isMainFrame, isInPlace });
     });
 
     if (isDev) {
@@ -15903,7 +15659,6 @@ if (!gotTheLock) {
       clearTimeout(showFallbackTimer);
       clearReadyFallback();
       windowStatePersist.cleanup();
-      authCallbackRouter.markRendererUnavailable();
       isOpenSessionFromNotificationReady = false;
       agentBrowserHost?.setWindowVisible(false);
       mainWindow = null;
@@ -16187,6 +15942,14 @@ if (!gotTheLock) {
     console.log('[Main] initApp: waiting for app.whenReady()');
     await app.whenReady();
     profiler.measure('app.whenReady');
+    if (loginEnabled) {
+      await jingwei.open({
+        profiles,
+        devUrl: isDev ? DEV_SERVER_URL : undefined, icon: getAppIconPath(), mainWindow: () => mainWindow,
+        restart: () => { relaunchApp(); quitAppWithoutConfirmation('jingwei:sign-out'); },
+      });
+      initializeUserStorage();
+    }
     console.log('[Main] initApp: app is ready');
 
     // Immutable Vite deps cached before vite.config.ts switched them to no-cache
@@ -16258,7 +16021,7 @@ if (!gotTheLock) {
       { userDataDir: app.getPath('userData') },
     );
     if (OFFLINE_EDITION) await initializeOfflineEdition(store);
-    resolvedAuthAccessPolicy = OFFLINE_EDITION ? AuthAccessPolicy.LegacyOptional : authAccessPolicyResult.policy;
+    resolvedAuthAccessPolicy = AuthAccessPolicy.LegacyOptional;
     resolvedCloudSyncDefaultPolicy = resolveAndPersistCloudSyncDefaultPolicy(
       store.getDatabase(),
       store,
@@ -16502,7 +16265,7 @@ if (!gotTheLock) {
     // Enterprise config sync — must run before openclawConfigSync
     profiler.mark('enterpriseConfigSync');
     // so enterprise data is in SQLite when the config is generated.
-    const enterpriseConfigPath = OFFLINE_EDITION ? null : resolveEnterpriseConfigPath();
+    const enterpriseConfigPath = ENABLE_LEGACY_CLOUD_AUTH ? resolveEnterpriseConfigPath() : null;
     if (enterpriseConfigPath) {
       try {
         const imStoreInstance = getIMGatewayManager().getIMStore();
@@ -16924,13 +16687,6 @@ if (!gotTheLock) {
     profiler.measure('skillManager');
 
     console.log(profiler.summary());
-
-    // Windows/Linux cold start: parse deep link from process.argv.
-    // The router buffers it because the renderer is not ready yet after createWindow().
-    const coldStartDeepLink = process.argv.find(arg => arg.startsWith(`${APP_ID}://`));
-    if (coldStartDeepLink) {
-      handleDeepLink(coldStartDeepLink);
-    }
 
     // Auto-reconnect IM bots (skipped if initial DSH bootstrap is already syncing IM in Phase 2).
     if (!isAuthGateBlocked()) {

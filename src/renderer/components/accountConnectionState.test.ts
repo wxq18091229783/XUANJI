@@ -80,7 +80,7 @@ test('authenticated startup distinguishes pending models, request failure and co
   expect(empty).toContain('请先在设置中配置模型');
 });
 
-test('confirmed logged out users still get the login entry', () => {
+test('a local workspace offers custom model setup without a cloud sign-in prompt', () => {
   const state = snapshot({ isLoading: false, isLoggedIn: false, sessionStatus: AuthSessionStatus.Unauthenticated }, {
     serverModelLoadStatus: ServerModelLoadStatus.Ready,
   });
@@ -89,7 +89,8 @@ test('confirmed logged out users still get the login entry', () => {
   expect(accountHtml).not.toContain('登录免费领300积分');
   expect(accountHtml).not.toContain('新用户专享');
   expect(accountHtml).not.toContain('0.01');
-  expect(render(state, picker)).toContain('登录使用套餐模型');
+  expect(render(state, picker)).toContain('配置模型');
+  expect(render(state, picker)).not.toContain('登录使用套餐模型');
 });
 
 test.each(['zh', 'en'] as const)('account menu omits paid offers and invitations in %s', language => {

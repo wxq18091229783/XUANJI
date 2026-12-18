@@ -9,7 +9,7 @@ import { AuthAccessPolicy } from '../shared/auth/constants';
 import { BrowserPasskeyUiEvent } from '../shared/browserWebAccess/passkeys';
 import { OpenClawQuestion } from '../shared/cowork/openclawQuestion';
 import { DesktopCompanionMainPage } from '../shared/desktopCompanion/constants';
-import { ENABLE_EXPERT_PLAZA_UI, ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC, OFFLINE_EDITION } from '../shared/featureFlags';
+import { ENABLE_EXPERT_PLAZA_UI, ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC, isJingweiLoginEnabled } from '../shared/featureFlags';
 import { FeedbackUiEvent } from '../shared/feedback/constants';
 import { ImageCreation } from '../shared/imageCreation/constants';
 import {
@@ -42,7 +42,6 @@ import { getDshPluginPanelKey } from './components/dsh/pluginViewModel';
 import ExpertPlazaView from './components/experts/ExpertPlazaView';
 import FeedbackDialog from './components/feedback/FeedbackDialog';
 import LibraryView from './components/library/LibraryView';
-import FirstRunLoginIntroduction from './components/login/FirstRunLoginIntroduction';
 import { MigrationReportModal } from './components/migration/MigrationReportModal';
 import LegacyHistorySyncModal from './components/ownership/LegacyHistorySyncModal';
 import OwnershipHost from './components/ownership/OwnershipHost';
@@ -53,7 +52,6 @@ import Sidebar from './components/Sidebar';
 import { SkillsAndConnectorsView, SkillsConnectorsSection } from './components/skillsAndConnectors';
 import SkinBackdrop, { SkinBackdropVariant } from './components/skin/SkinBackdrop';
 import SkinPresentationScope from './components/skin/SkinPresentationScope';
-import StartupCreditCampaign from './components/StartupCreditCampaign';
 import Toast, {
   APP_SHOW_TOAST_EVENT,
   resolveToastDurationMs,
@@ -61,17 +59,12 @@ import Toast, {
 } from './components/Toast';
 import WindowsAppTitleBar from './components/window/WindowsAppTitleBar';
 import { defaultConfig, getProviderDisplayName, ShortcutAction } from './config';
-import { selectIsEnterpriseAccount } from './features/enterpriseAccount/selectors';
 import { SkinProvider } from './providers/SkinProvider';
 import { agentService } from './services/agent';
 import { apiService } from './services/api';
 import { applyAppConfigToStore } from './services/appConfigModels';
 import { AppDeepLinkEvent, type AppDeepLinkTarget } from './services/appDeepLink';
 import { authService } from './services/auth';
-import {
-  RendererAuthGateMode,
-  resolveRendererAuthGateState,
-} from './services/authGate';
 import { configService } from './services/config';
 import { coworkService } from './services/cowork';
 import {
@@ -87,12 +80,10 @@ import { i18nService } from './services/i18n';
 import type { PreparedImageExampleReference } from './services/imageCreationDraft';
 import {
   beginLatestAsyncRequest,
-  invalidateLatestAsyncRequest,
   isLatestAsyncRequest,
 } from './services/latestAsyncRequest';
 import { LogReporterAction, reportYdAnalyzer } from './services/logReporter';
 import { installOfficeAgentBridges } from './services/office/officeFormats';
-import { reportOnboardingAction } from './services/onboardingAnalytics';
 import { resolveOpenWithAttachments } from './services/openWith';
 import { ownershipService } from './services/ownership';
 import { LegacyBatchModalMode, ownershipBatchService, resolveDefaultBatchScope } from './services/ownershipBatch';
@@ -207,7 +198,6 @@ const App: React.FC = () => {
   const [taskFilter, setTaskFilter] = useState<SidebarTaskFilter>(DEFAULT_SIDEBAR_TASK_FILTER);
   const [sidebarWidth, setSidebarWidth] = useState(260);
   const [privacyAgreed, setPrivacyAgreed] = useState<boolean | null>(null);
-  const [isNewUserOnboardingDismissed, setIsNewUserOnboardingDismissed] = useState(false);
   const [enterpriseConfig, setEnterpriseConfig] = useState<{
     ui?: Record<string, 'hide' | 'disable' | 'readonly'>;
   } | null>(null);
@@ -232,32 +222,14 @@ const App: React.FC = () => {
   const pendingPermission = useSelector(selectFirstCurrentSessionPendingPermission);
   const pendingPermissions = useSelector(selectPendingPermissions);
   const authUser = useSelector((state: RootState) => state.auth.user);
-  const authIsLoading = useSelector((state: RootState) => state.auth.isLoading);
-  const authIsLoggedIn = useSelector((state: RootState) => state.auth.isLoggedIn);
-  const authSessionStatus = useSelector((state: RootState) => state.auth.sessionStatus);
-  const authAccessState = useSelector((state: RootState) => state.auth.accessState);
-  const isEnterpriseAccount = useSelector(selectIsEnterpriseAccount);
   const isWindows = window.electron.platform === 'win32';
   const [minimizedPermissionIds, setMinimizedPermissionIds] = useState<string[]>([]);
   const isPendingPermissionMinimized = pendingPermission
     ? minimizedPermissionIds.includes(pendingPermission.requestId)
     : false;
   const isPermissionModalOpen = pendingPermission !== null && !isPendingPermissionMinimized;
-  const authGate = resolveRendererAuthGateState({
-    accessState: authAccessState,
-    authIsLoading,
-    authIsLoggedIn,
-    authHasUser: Boolean(authUser),
-    authSessionStatus,
-    enterpriseLoginHidden: enterpriseConfig?.ui?.login === 'hide',
-    privacyAgreed,
-    isNewUserOnboardingDismissed: OFFLINE_EDITION || isNewUserOnboardingDismissed,
-    isUpdateInteractionBlocked: false,
-  });
-  const isForcedLoginLoading = authGate.mode === RendererAuthGateMode.Loading;
-  const isForcedLoginBlocked = authGate.mode === RendererAuthGateMode.ForcedLogin;
-  const isAuthGateRestricted = isForcedLoginLoading || isForcedLoginBlocked;
-  const shouldShowNewUserOnboarding = authGate.mode === RendererAuthGateMode.LegacyFirstRun;
+  // The main process resolves the local or signed-in workspace before opening this window.
+  const isAuthGateRestricted = !isInitialized;
   useEffect(() => {
     if (isInitialized && !isAuthGateRestricted) return watchWecomRecovery(accountGeneration);
   }, [accountGeneration, isInitialized, isAuthGateRestricted]);
@@ -276,16 +248,6 @@ const App: React.FC = () => {
 
   // Back/forward history of viewed sessions, used by swipes and mouse side buttons.
   useEffect(() => sessionNavigationService.start(), []);
-
-  useEffect(() => {
-    if (!shouldShowNewUserOnboarding) return;
-    console.log('[Onboarding] showing first-run login');
-    reportOnboardingAction('guide_exposure', {
-      source: 'first_run_gate',
-    });
-    setMainView(MainView.Cowork);
-    setIsSidebarCollapsed(false);
-  }, [shouldShowNewUserOnboarding]);
 
   const waitWithTimeout = useCallback(
     async <T,>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> => {
@@ -612,14 +574,6 @@ const App: React.FC = () => {
       console.error('[App] post-login scheduledTaskService.init failed:', error);
     });
   }, [isInitialized, isAuthGateRestricted, waitWithTimeout]);
-
-  useEffect(() => {
-    if (isForcedLoginBlocked) {
-      workspaceServicesBootstrappedRef.current = false;
-      setShowSettings(false);
-      setShowFeedback(false);
-    }
-  }, [isForcedLoginBlocked]);
 
   useEffect(() => {
     if (authUser) {
@@ -1084,36 +1038,6 @@ const App: React.FC = () => {
   }, []);
 
   // Continuing from the welcome screen (login or custom model) counts as accepting the agreement.
-  const acceptPrivacyAgreement = useCallback(async () => {
-    await window.electron.store.set('privacy_agreed', true);
-    // Invalidate an earlier timed-out read before committing the user's newer
-    // consent so its late response cannot put the welcome gate back on screen.
-    invalidateLatestAsyncRequest(privacyGateRequestIdRef);
-    setPrivacyAgreed(true);
-  }, []);
-
-  // Only a verified account completes browser login. Enter the existing home
-  // immediately; gateway/model preparation has its own UI and lifecycle.
-  useEffect(() => {
-    if (privacyAgreed !== false || (!authUser && !authIsLoggedIn)) return;
-    coworkService.clearSession();
-    setMainView(MainView.Cowork);
-    setIsNewUserOnboardingDismissed(true);
-    reportOnboardingAction('login_success_home', {
-      source: authGate.isLoginRequired ? 'forced_login_gate' : 'first_run_gate',
-    });
-    void acceptPrivacyAgreement().catch((error) => {
-      console.error('[Onboarding] failed to persist completion after login:', error);
-    });
-  }, [privacyAgreed, authUser, authIsLoggedIn, authGate.isLoginRequired, acceptPrivacyAgreement]);
-
-  const handleFirstRunGuest = useCallback(async () => {
-    await acceptPrivacyAgreement();
-    coworkService.clearSession();
-    setMainView(MainView.Cowork);
-    setIsNewUserOnboardingDismissed(true);
-  }, [acceptPrivacyAgreement]);
-
   const handlePermissionResponse = useCallback(async (result: CoworkPermissionResult) => {
     if (!pendingPermission) return false;
     return coworkService.respondToPermission(pendingPermission.requestId, result);
@@ -1700,7 +1624,6 @@ const App: React.FC = () => {
   const isOverlayActive = showSettings
     || showFeedback
     || isPermissionModalOpen
-    || shouldShowNewUserOnboarding
     || isAuthGateRestricted;
   const legacySummarySnapshot = useSyncExternalStore(
     ownershipBatchService.subscribeSummary,
@@ -1761,7 +1684,7 @@ const App: React.FC = () => {
     />
   ) : null;
 
-  if (!isInitialized || isForcedLoginLoading) {
+  if (!isInitialized) {
     // Matches index.html's static two-plane boot shell so startup transitions
     // directly into the main workspace or forced-login gate with no flash.
     return (
@@ -1803,7 +1726,7 @@ const App: React.FC = () => {
               >
                 {i18nService.t('restartApp')}
               </button>
-              {enterpriseConfigLoaded && privacyAgreed === true && (!authGate.isLoginRequired || authIsLoggedIn) && (
+              {enterpriseConfigLoaded && privacyAgreed === true && (
                 <button
                   onClick={() => handleShowSettings()}
                   className="px-6 py-2.5 border border-border text-foreground hover:bg-surface-raised rounded-xl transition-colors text-sm font-medium"
@@ -1831,32 +1754,6 @@ const App: React.FC = () => {
     );
   }
 
-  if (isForcedLoginBlocked) {
-    return (
-      <div className="h-screen overflow-hidden flex flex-col bg-background">
-        {toastMessage && (
-          <Toast
-            placement={toastMessage.placement}
-            message={toastMessage.message}
-            actionLabel={toastMessage.actionLabel}
-            onAction={toastMessage.onAction}
-            closeLabel={i18nService.t('close')}
-            onClose={dismissToast}
-          />
-        )}
-        {windowsStandaloneTitleBar}
-        <div
-          className="relative flex flex-1 min-h-0 overflow-hidden"
-        >
-            <FirstRunLoginIntroduction
-              forced
-              gateReason={authGate.reason}
-            />
-        </div>
-      </div>
-    );
-  }
-
   return (
     <SkinProvider>
       <SkinPresentationScope
@@ -1877,7 +1774,6 @@ const App: React.FC = () => {
         <OwnershipHost onOpenTask={handleOpenOwnershipTask} />
         <LegacyHistorySyncModal onOpenTask={handleOpenLegacyTask} />
       </>}
-      {!OFFLINE_EDITION && <StartupCreditCampaign enabled={privacyAgreed === true && !isEnterpriseAccount} />}
       <DailyCheckInCelebrationHost />
       {windowsStandaloneTitleBar}
       <div
@@ -1902,7 +1798,7 @@ const App: React.FC = () => {
           taskFilter={taskFilter}
           onTaskFilterChange={handleTaskFilterChange}
           onWidthChange={setSidebarWidth}
-          hideLogin={OFFLINE_EDITION || enterpriseConfig?.ui?.login === 'hide'}
+          hideLogin={!isJingweiLoginEnabled(window.electron)}
         />
         <div className="flex-1 min-w-0">
           {/* The main area meets the sidebar edge to edge (no inset card
@@ -1978,9 +1874,6 @@ const App: React.FC = () => {
             )}
           </div>
         </div>
-        {shouldShowNewUserOnboarding && (
-          <FirstRunLoginIntroduction onContinueAsGuest={handleFirstRunGuest} />
-        )}
       </div>
 
       <EngineFailureOverlay

@@ -5,7 +5,6 @@ import { useEffect, useRef, useState } from 'react';
 import { agentService } from '../../services/agent';
 import { i18nService } from '../../services/i18n';
 import { showToast } from '../../utils/localFileActions';
-import { useExpertLoginGate } from './useExpertLoginGate';
 
 const UpdateAction = { Update: 'update', Dismiss: 'dismiss' } as const;
 type UpdateAction = typeof UpdateAction[keyof typeof UpdateAction];
@@ -23,7 +22,6 @@ export default function ExpertUpdateAction({ agentId, revision, active = true, o
   const [pending, setPending] = useState<UpdateAction | null>(null);
   const inFlight = useRef(false);
   const [error, setError] = useState('');
-  const { requestLogin, loginPrompt } = useExpertLoginGate();
   const t = (key: string) => i18nService.t(key);
 
   useEffect(() => {
@@ -48,7 +46,6 @@ export default function ExpertUpdateAction({ agentId, revision, active = true, o
 
   const update = async () => {
     if (inFlight.current || busy !== false) return;
-    if (requestLogin(() => { void update(); })) return;
     inFlight.current = true;
     setPending(UpdateAction.Update);
     setError('');
@@ -114,6 +111,5 @@ export default function ExpertUpdateAction({ agentId, revision, active = true, o
       </p>
       {button}
     </div>}
-    {loginPrompt}
   </>;
 }

@@ -13,7 +13,7 @@ import {
   type CoworkBrowserAnnotationMessageBatch,
   normalizeBrowserAnnotationBatches,
 } from '@shared/cowork/browserAnnotations';
-import { OFFLINE_EDITION } from '@shared/featureFlags';
+import { ENABLE_LEGACY_CLOUD_AUTH } from '@shared/featureFlags';
 import { ProviderName } from '@shared/providers';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -70,7 +70,6 @@ import {
   openAttachmentPermissionSettings,
   pickAccessibleAttachmentFiles,
 } from '../../services/attachmentIntake';
-import { authService } from '../../services/auth';
 import { configService, ConfigServiceEvent } from '../../services/config';
 import { coworkService } from '../../services/cowork';
 import { prepareBrowserAnnotationPayload } from '../../services/coworkBrowserAnnotationPayload';
@@ -93,6 +92,7 @@ import { getPortalPricingUrl } from '../../services/endpoints';
 import { switchExpertInDraft } from '../../services/expertOnboarding';
 import { i18nService } from '../../services/i18n';
 import { imageEditUserPrompt } from '../../services/imageEditingPrompt';
+import { openModelSettings } from '../../services/jingwei';
 import { getInstalledKitSkillIds } from '../../services/kitCapability';
 import {
   LogReporterAction,
@@ -101,7 +101,6 @@ import {
 } from '../../services/logReporter';
 import { setMediaPreference } from '../../services/mediaPreferences';
 import { modelPresetName } from '../../services/modelPresets';
-import { getOnboardingErrorCode, reportOnboardingAction } from '../../services/onboardingAnalytics';
 import { resolveLocalizedText, skillService } from '../../services/skill';
 import { getDraftAnalytics } from '../../services/usageAnalytics';
 import { useMediaPreferences } from '../../services/useMediaPreferences';
@@ -191,7 +190,6 @@ import AttachmentCard from './AttachmentCard';
 import { isImagePath } from './attachmentPaths';
 import AttachmentPermissionBanner from './AttachmentPermissionBanner';
 import BrowserAnnotationAttachmentBadge from './BrowserAnnotationAttachmentBadge';
-import ChatLoginExperienceModal from './ChatLoginExperienceModal';
 import { getClipboardAttachmentFiles, getCopiedMessageImageFiles } from './clipboardAttachments';
 import { CoworkUiEvent } from './constants';
 import { ContextChipTone } from './ContextChip';
@@ -572,8 +570,6 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
       steerPreviewPortalTarget,
       canSteer = false,
       remoteManaged = false,
-      showNewUserWelcomeLoginOverlay = false,
-      onLoginPromptVisibilityChange,
       narrow = false,
       enablePageFileDrop = false,
       analyticsSurface,
@@ -697,8 +693,6 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
     const [goalEditDraft, setGoalEditDraft] = useState('');
     const [goalEditSaving, setGoalEditSaving] = useState(false);
     const [modelAccessPrompt, setModelAccessPrompt] = useState<ModelAccessPromptKind | null>(null);
-    const [showChatLoginExperiencePrompt, setShowChatLoginExperiencePrompt] = useState(false);
-    const [chatLoginExperiencePending, setChatLoginExperiencePending] = useState(false);
     const [showVoiceLoginPrompt, setShowVoiceLoginPrompt] = useState(false);
     const [showVoiceQuotaPrompt, setShowVoiceQuotaPrompt] = useState(false);
     const [isLargeToolbarCompact, setIsLargeToolbarCompact] = useState(false);
@@ -918,73 +912,6 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
     hasAccessibleUserModel,
     isLoggedIn,
   ]);
-
-  const handleChatLoginExperienceStart = useCallback(async (
-    source: 'chat_login_experience_prompt' | 'new_user_welcome_task' = 'chat_login_experience_prompt',
-  ) => {
-    if (chatLoginExperiencePending) return;
-    const isNewUserWelcomeTaskSource = source === 'new_user_welcome_task';
-    if (isNewUserWelcomeTaskSource) {
-      reportOnboardingAction('welcome_task_start_experience_click', {
-        source: 'new_user_welcome_task',
-      });
-    } else {
-      reportOnboardingAction('chat_login_experience_start_click', {
-        source: 'chat_login_experience_prompt',
-      });
-    }
-    setChatLoginExperiencePending(true);
-    logPromptModelSelection(
-      'debug',
-      `${source} primary action clicked; starting login handoff`,
-    );
-    // With a login link, the login modal offers it inline instead of a toast.
-    let loginLinkOffered = false;
-    try {
-      const result = await authService.login();
-      if (!result.success) {
-        loginLinkOffered = Boolean(result.redirectUrl);
-        throw new Error(result.error || i18nService.t('welcomeLoginFailed'));
-      }
-      logPromptModelSelection(
-        'debug',
-        `${source} login handoff succeeded`,
-      );
-      if (isNewUserWelcomeTaskSource) {
-        reportOnboardingAction('welcome_task_login_redirect_result', {
-          source: 'new_user_welcome_task',
-          result: 'success',
-        });
-      }
-      setShowChatLoginExperiencePrompt(false);
-      setChatLoginExperiencePending(false);
-    } catch (error) {
-      logPromptModelSelection(
-        'warn',
-        `${source} login handoff failed: ${error instanceof Error ? error.message : String(error)}`,
-      );
-      if (isNewUserWelcomeTaskSource) {
-        reportOnboardingAction('welcome_task_login_redirect_result', {
-          source: 'new_user_welcome_task',
-          result: 'failed',
-          errorCode: getOnboardingErrorCode(error),
-        });
-      }
-      if (!loginLinkOffered) showToast(i18nService.t('welcomeLoginFailed'));
-      setChatLoginExperiencePending(false);
-    }
-  }, [chatLoginExperiencePending]);
-
-  useEffect(() => {
-    if (!isLoggedIn) return;
-    setShowChatLoginExperiencePrompt(false);
-    setChatLoginExperiencePending(false);
-  }, [isLoggedIn]);
-
-  useEffect(() => {
-    onLoginPromptVisibilityChange?.(showChatLoginExperiencePrompt);
-    return () => onLoginPromptVisibilityChange?.(false);
-  }, [onLoginPromptVisibilityChange, showChatLoginExperiencePrompt]);
 
   const {
     handleVoiceInput,
@@ -1966,11 +1893,7 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
         && !isLoggedIn
         && (narrow || !hasAccessibleUserModel)
       ) {
-        logPromptModelSelection(
-          'debug',
-          'showing chat login experience prompt because submit requires login',
-        );
-        setShowChatLoginExperiencePrompt(true);
+        openModelSettings();
         return;
       }
       setModelAccessPrompt(accessPrompt);
@@ -2889,11 +2812,9 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
     }));
   }, [attachments, dispatch, draftKey, reportPromptControl]);
 
-  const showNewUserWelcomeLockOverlay = !OFFLINE_EDITION && showNewUserWelcomeLoginOverlay && !isLoggedIn;
   const canAcceptFileDrop = !disabled
     && !voiceInputLocksEditing
-    && !remoteManaged
-    && !showNewUserWelcomeLockOverlay;
+    && !remoteManaged;
 
   const handlePageDropFiles = useCallback((files: File[]) => {
     if (!canAcceptFileDrop || files.length === 0) return;
@@ -3166,7 +3087,7 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
         compact={useHomeContextLayout}
         iconOnly={narrow}
         anchorAccessPrompt={narrow}
-        onLoginRequired={narrow ? () => setShowChatLoginExperiencePrompt(true) : undefined}
+        onLoginRequired={openModelSettings}
         dropdownDirection="up"
         alignDropdownToTriggerEnd={useHomeContextLayout || showReadOnlyContext}
         portal={showReadOnlyContext}
@@ -3389,7 +3310,7 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
     </div>
   ) : null;
 
-  const renderVoiceInputButton = (buttonClassName: string, iconClassName: string) => OFFLINE_EDITION ? null : (
+  const renderVoiceInputButton = (buttonClassName: string, iconClassName: string) => !ENABLE_LEGACY_CLOUD_AUTH ? null : (
     <VoiceInputButton
       buttonClassName={buttonClassName}
       iconClassName={iconClassName}
@@ -4161,21 +4082,6 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
             {i18nService.t('coworkDropFileHint')}
           </div>
         )}
-        {showNewUserWelcomeLockOverlay && (
-          <div className="absolute inset-0 z-40 flex items-center justify-center rounded-[inherit] bg-white/75 backdrop-blur-[1.5px] dark:bg-black/45">
-            <button
-              type="button"
-              onClick={() => { void handleChatLoginExperienceStart('new_user_welcome_task'); }}
-              disabled={chatLoginExperiencePending}
-              className="sidebar-login-rainbow chat-login-experience-action relative inline-flex h-9 w-[8.5rem] items-center justify-center whitespace-nowrap rounded-lg px-5 text-base font-medium leading-none transition-[filter,transform] disabled:cursor-wait disabled:opacity-75"
-              aria-label={i18nService.t('newUserWelcomeInputLockedLabel')}
-            >
-              <span className="relative">
-                {i18nService.t('newUserOnboardingStartExperience')}
-              </span>
-            </button>
-          </div>
-        )}
         {isLarge ? (
           useHomeContextLayout ? (
             <>
@@ -4434,16 +4340,6 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
         )}
       </div>
       {readOnlyContextRow}
-      {showChatLoginExperiencePrompt && (
-        <ChatLoginExperienceModal
-          loginPending={chatLoginExperiencePending}
-          onClose={() => {
-            setShowChatLoginExperiencePrompt(false);
-            setChatLoginExperiencePending(false);
-          }}
-          onStart={() => { void handleChatLoginExperienceStart(); }}
-        />
-      )}
       <ModelSwitchConfirmDialog
         isOpen={Boolean(pendingModelSwitch && pendingModelSwitch.sessionId === sessionId)}
         previousModelName={pendingModelSwitch?.previousModelName ?? ''}
